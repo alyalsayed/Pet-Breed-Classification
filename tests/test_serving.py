@@ -16,8 +16,8 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from pet_breed_classification import config
+from pet_breed_classification.api.app import app, create_app
 from pet_breed_classification.manifest import load_split_records
-from serving.app import app
 
 
 @pytest.fixture(scope="module")
@@ -52,6 +52,16 @@ def test_health_endpoint(client: TestClient):
     assert data["status"] == "healthy"
     assert data["model_version"] == config.MODEL_VERSION
     assert data["num_classes"] == config.NUM_CLASSES
+
+
+def test_create_app_factory():
+    """Verify create_app() factory creates an independent, functional FastAPI app instance."""
+    custom_app = create_app()
+    with TestClient(custom_app) as custom_client:
+        response = custom_client.get("/health")
+        assert response.status_code == 200
+        assert response.json()["status"] == "healthy"
+
 
 
 # ---------------------------------------------------------------------------
