@@ -15,7 +15,6 @@ RAW_DATASET_DIR = DATA_ROOT / "oxford-iiit-pet"
 IMAGES_DIR = RAW_DATASET_DIR / "images"
 ANNOTATIONS_LIST_PATH = RAW_DATASET_DIR / "annotations" / "list.txt"
 
-
 # --- Repo-root-relative filesystem layout: processed / committed artifacts ---
 SPLITS_DIR = Path("data/processed/splits")
 MANIFEST_PATH = Path("data/processed/manifest.json")
