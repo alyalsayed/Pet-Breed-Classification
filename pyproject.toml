@@ -24,6 +24,7 @@ dependencies = [
 ]
 
 [project.scripts]
+serve = "pet_breed_classification.api.app:run"
 data = "pet_breed_classification.data:make_splits"
 train = "pet_breed_classification.train:main"
 predict = "pet_breed_classification.predict:main"
