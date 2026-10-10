@@ -12,6 +12,7 @@ training-only and belongs in train.py, applied on top of this transform,
 never mixed into it.
 """
 
+import io
 from pathlib import Path
 
 from PIL import Image
@@ -36,13 +37,20 @@ def get_eval_transform() -> transforms.Compose:
     )
 
 
-def load_image(path: Path) -> Image.Image:
+def load_image(source: Path | str | bytes | io.BytesIO) -> Image.Image:
     """Load an image and force RGB.
 
-    The dataset contains a mix of image modes (some CMYK, some greyscale,
-    at least one RGBA/PNG with an alpha channel). Converting to RGB here,
-    in the one shared loading path, keeps training and serving consistent
-    regardless of the source image's original mode.
+    Accepts a filesystem Path, string path, raw bytes, or BytesIO buffer.
+    Converting to RGB here, in the one shared loading path, keeps training
+    and serving consistent regardless of the source image's original mode
+    (CMYK, grayscale, RGBA, etc.).
     """
-    with Image.open(path) as img:
+    if isinstance(source, bytes):
+        source = io.BytesIO(source)
+    with Image.open(source) as img:
         return img.convert("RGB")
+
+
+def load_image_from_bytes(data: bytes) -> Image.Image:
+    """Explicit helper to load an image from in-memory bytes and force RGB."""
+    return load_image(data)
