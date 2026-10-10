@@ -78,6 +78,9 @@ SERVING_BREED_TO_SPECIES_FILE = f"{SERVING_ARTIFACT_DIR}/breed_to_species.json"
 
 CALIBRATION_MATCH_TOLERANCE = 0.001
 
+# --- Serving API (serving/app.py) ---
+MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB limit for uploaded images
+
 # --- Reproducibility contract ---
 SPLIT_SEED = 42
 VAL_FRACTION = 0.15
