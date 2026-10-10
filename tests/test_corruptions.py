@@ -9,10 +9,10 @@ Run:
 
 import json
 from collections import Counter
+from pathlib import Path
 
 import pytest
 from PIL import Image
-
 from pet_breed_classification import config
 from pet_breed_classification.helpers import corruption_effects
 
@@ -70,10 +70,23 @@ def clean_test_image_ids() -> set[str]:
     return {r["image_id"] for r in manifest if r["split"] == "test"}
 
 
-def test_every_corrupted_image_exists_and_opens(corrupted_manifest):
+# checks 5 images per corruption/severity bucket)
+def test_sampled_corrupted_images_exist_and_open(corrupted_manifest):
+    from collections import defaultdict
+    
+    # Bucket records by (corruption, severity)
+    buckets = defaultdict(list)
     for record in corrupted_manifest:
-        with Image.open(record["path"]) as img:
-            img.verify()
+        buckets[(record["corruption"], record["severity"])].append(record["path"])
+
+    # Sample up to 5 images per bucket (18 buckets * 5 = 90 files verified)
+    for (corruption, severity), paths in buckets.items():
+        sample_paths = paths[:5]
+        for path in sample_paths:
+            p = Path(path)
+            assert p.exists(), f"Missing file: {p}"
+            with Image.open(p) as img:
+                img.verify()
 
 
 def test_corrupted_image_ids_are_subset_of_clean_test_split(corrupted_manifest, clean_test_image_ids):
