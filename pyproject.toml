@@ -20,13 +20,13 @@ dependencies = [
 ]
 
 [project.scripts]
-pet-breed-classification = "pet_breed_classification:main"
 data = "pet_breed_classification.data:make_splits"
 train = "pet_breed_classification.train:main"
 predict = "pet_breed_classification.predict:main"
 manifest = "pet_breed_classification.manifest:build_manifest"
 corruptions = "pet_breed_classification.corruptions:build_corruptions"
 calibrate = "pet_breed_classification.calibrate:main"
+attach-artifacts = "pet_breed_classification.attach_artifacts:main"
 
 [build-system]
 requires = ["uv_build>=0.12.5,<0.13.0"]
