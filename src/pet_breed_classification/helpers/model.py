@@ -23,7 +23,7 @@ def get_device() -> torch.device:
     return torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
-def build_model(backbone_name: str) -> nn.Module:
+def build_model(backbone_name: str ="resnet50") -> nn.Module:
     """Build an ImageNet-pretrained backbone with its final classifier
     layer replaced for config.NUM_CLASSES breeds. Explicit and simple:
     each weight set is named directly, and torchvision downloads it to
