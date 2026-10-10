@@ -76,21 +76,36 @@ def load_breed_to_species() -> dict[str, str]:
 def predict_single_image(
     model: torch.nn.Module,
     transform: transforms.Compose,
-    image_path: Path | str,
-    device: torch.device,
-    index_to_breed: dict[int, str],
-    breed_to_species: dict[str, str],
+    image_source: Path | str | bytes | Any = None,
+    device: torch.device = None,
+    index_to_breed: dict[int, str] = None,
+    breed_to_species: dict[str, str] = None,
     temperature: float = 1.0,
     threshold: float = 0.0,
+    return_logits: bool = False,
+    image_path: Path | str | None = None,
 ) -> dict[str, Any]:
-    """Run model on one image and return calibrated prediction with abstention decision."""
-    image = features.load_image(Path(image_path))
+    """Run model on one image and return calibrated prediction with abstention decision.
+
+    Accepts a file path, string path, raw bytes, BytesIO buffer, or PIL Image.
+    """
+    from PIL import Image
+
+    source = image_source if image_source is not None else image_path
+    if source is None:
+        raise ValueError("Either image_source or image_path must be provided.")
+
+    if isinstance(source, Image.Image):
+        image = source.convert("RGB")
+    else:
+        image = features.load_image(source)
+
     image_tensor = transform(image).unsqueeze(0).to(device)
 
     with torch.no_grad():
-        logits = model(image_tensor)
+        raw_logits = model(image_tensor)
         # Apply temperature scaling before softmax
-        scaled_logits = logits / max(temperature, 1e-6)
+        scaled_logits = raw_logits / max(temperature, 1e-6)
         probs = torch.softmax(scaled_logits, dim=1)
 
         k = min(3, probs.size(1))
@@ -111,7 +126,7 @@ def predict_single_image(
 
     decision = "uncertain" if confidence < threshold else "accepted"
 
-    return {
+    result = {
         "breed": predicted_breed,
         "species": species,
         "confidence": round(confidence, 4),
@@ -119,6 +134,10 @@ def predict_single_image(
         "decision": decision,
         "model_version": config.MODEL_VERSION,
     }
+    if return_logits:
+        result["logits"] = raw_logits[0].cpu().tolist()
+
+    return result
 
 
 def default_checkpoint_dir() -> Path:
