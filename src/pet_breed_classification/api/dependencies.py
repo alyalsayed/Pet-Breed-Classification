@@ -7,15 +7,16 @@ from typing import Any
 
 from fastapi import FastAPI, Request
 
-from pet_breed_classification import config, features
-from pet_breed_classification.helpers.checkpoint import load_checkpoint
-from pet_breed_classification.helpers.model import build_model, get_device
-from pet_breed_classification.manifest import load_index_to_breed
-from pet_breed_classification.predict import (
+from pet_breed_classification import config
+from pet_breed_classification.data import transforms as features
+from pet_breed_classification.data.manifest import load_index_to_breed
+from pet_breed_classification.inference.predictor import (
     default_checkpoint_dir,
     load_breed_to_species,
     load_calibration_params,
 )
+from pet_breed_classification.models.architecture import build_model, get_device
+from pet_breed_classification.models.checkpoint import load_checkpoint
 
 
 def load_api_state(

@@ -9,7 +9,7 @@ import io
 from pet_breed_classification import config
 from pet_breed_classification.api.dependencies import get_api_state
 from pet_breed_classification.api.schemas import HealthResponse, PredictResponse
-from pet_breed_classification.predict import predict_single_image
+from pet_breed_classification.inference.predictor import predict_single_image
 
 router = APIRouter()
 
