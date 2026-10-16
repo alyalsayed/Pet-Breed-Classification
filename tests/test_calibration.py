@@ -8,7 +8,7 @@ Run:
 
 import torch
 
-from pet_breed_classification.helpers.calibration import (
+from pet_breed_classification.evaluation.calibration import (
     confidences_and_correctness,
     ece_at_temperature,
     fit_temperature,

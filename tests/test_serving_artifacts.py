@@ -14,12 +14,12 @@ import pytest
 from mlflow import MlflowClient
 
 from pet_breed_classification import config
-from pet_breed_classification.attach_artifacts import attach_serving_artifacts
-from pet_breed_classification.helpers.serving_artifacts import (
+from pet_breed_classification.inference.artifacts import (
     build_breed_to_species,
     calibration_to_params_and_metrics,
     check_calibration_matches_run,
 )
+from pet_breed_classification.registry.artifacts import attach_serving_artifacts
 
 # Mirrors the real validated results for the winning ResNet-50 run.
 RUN_BEST_VAL_TOP1 = 0.9473684210526315

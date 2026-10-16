@@ -6,7 +6,7 @@ Run:
     uv run pytest tests/test_selective.py
 """
 
-from pet_breed_classification.helpers.selective import (
+from pet_breed_classification.evaluation.selective import (
     compute_selective_metrics,
     find_threshold_for_target_accuracy,
 )

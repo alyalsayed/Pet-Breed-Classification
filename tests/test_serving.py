@@ -17,7 +17,7 @@ from PIL import Image
 
 from pet_breed_classification import config
 from pet_breed_classification.api.app import app, create_app
-from pet_breed_classification.manifest import load_split_records
+from pet_breed_classification.data.manifest import load_split_records
 
 
 @pytest.fixture(scope="module")

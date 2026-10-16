@@ -6,7 +6,7 @@ Run:
     uv run pytest tests/test_confusion.py
 """
 
-from pet_breed_classification.helpers.confusion import (
+from pet_breed_classification.evaluation.confusion import (
     build_confusion_matrix,
     most_confused_pairs,
 )

@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 from pet_breed_classification import config
-from pet_breed_classification.helpers import corruption_effects
+from pet_breed_classification.evaluation import robustness as corruption_effects
 
 
 # ---------------------------------------------------------------------------

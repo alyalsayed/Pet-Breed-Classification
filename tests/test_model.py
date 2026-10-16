@@ -12,7 +12,7 @@ import pytest
 import torch
 
 from pet_breed_classification import config
-from pet_breed_classification.helpers.model import build_model
+from pet_breed_classification.models.architecture import build_model
 
 BATCH_SIZE = 2
 

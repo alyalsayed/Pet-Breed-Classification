@@ -14,10 +14,10 @@ import pytest
 import torch
 from fastapi.testclient import TestClient
 
-from pet_breed_classification import features
 from pet_breed_classification.api.app import app, create_app
 from pet_breed_classification.api.dependencies import get_app_state as get_state
-from pet_breed_classification.manifest import load_split_records
+from pet_breed_classification.data import transforms as features
+from pet_breed_classification.data.manifest import load_split_records
 
 NUM_PARITY_TEST_IMAGES = 20
 PARITY_TOLERANCE = 1e-4
