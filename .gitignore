@@ -217,6 +217,10 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-mlruns/
+/mlruns/*
+!/mlruns/.gitkeep
 mlflow.db
-models/
+
+# Ignore model checkpoint files inside root /models/, but keep the folder tracked via .gitkeep
+/models/*
+!/models/.gitkeep
