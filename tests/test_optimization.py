@@ -2,10 +2,21 @@
 
 from pathlib import Path
 
+import pytest
+
 from pet_breed_classification.optimization.pruning_ptq import (
     apply_structured_pruning,
     run_int8_ptq,
 )
+from scripts.colab_trt_triton import build_trt_engine, run_triton_and_locust
+
+
+def test_trt_script_validates_missing_onnx_and_skips_missing_triton(tmp_path: Path):
+    with pytest.raises(FileNotFoundError):
+        build_trt_engine(tmp_path / "missing.onnx", tmp_path / "model.plan")
+
+    res = run_triton_and_locust(tmp_path, tmp_path / "locust_trt.html")
+    assert res["status"] == "skipped"
 
 
 def test_triton_config_exists_and_has_dynamic_batching():
