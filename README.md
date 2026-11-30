@@ -1,1 +1,110 @@
-# Pet-Breed-Classification
+# Pet Breed Classification
+
+An end-to-end MLOps pet breed classification service built on the **Oxford-IIIT Pet** dataset (37 breeds). Designed for a pet-care marketplace, the service returns breed predictions with **temperature-scaled calibrated confidence** and an explicit `"uncertain"` abstention decision when confidence falls below the calibrated threshold.
+
+---
+
+## Quickstart (3 Commands)
+
+```bash
+# 1. Install dependencies and project in editable mode
+uv sync
+
+# 2. Reproduce data splits, manifest, label map, and corruption suite
+uv run dvc repro
+
+# 3. Start the MLflow Model Registry and FastAPI serving stack on port 8000
+docker compose up --build
+```
+
+---
+
+## Calibration & Abstention
+
+Temperature scaling is fitted on the held-out validation fold for the production `resnet50` model (`models/resnet50_best_calibration.json`):
+
+| Metric | Value |
+|---|---|
+| **Backbone** | `resnet50` (`PetBreedClassifier@production`, v1) |
+| **Temperature (`T`)** | `0.7726` |
+| **ECE (Before → After)** | `0.0547` → `0.0369` |
+| **Abstention Threshold** | `0.3481` |
+| **Coverage** | `99.27%` (`0.9927`) |
+| **Selective Accuracy** | `95.06%` (`0.9506`) |
+| **Overall Val Accuracy** | `94.74%` (`0.9474`) |
+
+Reliability diagrams and confusion matrix analysis are saved in `reports/calibration.png`, `reports/confusion_matrix.png`, and `reports/mlflow_comparison.png`.
+
+---
+
+## Serving Endpoints
+
+### FastAPI (`http://localhost:8000`)
+- `GET /health` — Returns `{status, model_version, num_classes}` (wired to Docker `HEALTHCHECK`).
+- `POST /predict` — Accepts multipart image upload (`file`); converts 4-channel PNGs to RGB (`200`), rejects non-image/oversized/corrupt files (`422`), and returns `{breed, species, confidence, top_3, decision, model_version}`.
+
+### BentoML (Batchable Runner)
+```bash
+# Register the production model in the local BentoML model store
+uv run python serving/save_model.py
+uv run bentoml models list
+
+# Serve the batchable BentoML service locally
+uv run bentoml serve serving.service:PetBreedService
+```
+
+---
+
+## CI/CD & Quality Gate
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull request to `main`:
+1. **Lint:** `uv run ruff check ...` across `src/` and `tests/`.
+2. **Test Suite:** `uv run pytest -v` (data integrity, calibration, selective abstention, confusion matrix, MLflow registry, FastAPI validation, BentoML serving, ONNX 200-image parity, and train-vs-serve logit parity within `1e-4`).
+3. **Top-1 Quality Gate:** `uv run quality-gate --min-top1 0.90` fails the pipeline if the production model's recorded top-1 accuracy drops below the `0.90` baseline.
+4. **Docker Build & Push:** Builds `Dockerfile` and pushes to Docker Hub on `main` when registry secrets are configured.
+
+---
+
+## Day 10 Benchmarks — Baseline Load Test & CPU Inference (ONNX Runtime / OpenVINO)
+
+**Hardware & Software Configuration:**
+- **CPU:** Intel Core i5-4590 @ 3.30 GHz (4 cores / 4 threads, 8 GB RAM, Windows 10)
+- **Software:** Python `3.12.0`, PyTorch `2.14.0+cpu`, ONNX `1.23.2`, ONNX Runtime `1.32.0`, OpenVINO `2026.4.1`, Locust `2.47.0`
+
+### FastAPI Baseline Load Test (`reports/locust_fastapi.html`)
+Executed headless (`4` users, spawn rate `2/s`, `25s` duration) against `uvicorn pet_breed_classification.api.app:app`:
+
+| Endpoint | Requests | Failures | Avg (ms) | p50 (ms) | p95 (ms) | p99 (ms) | Req/s |
+|---|---|---|---|---|---|---|---|
+| `GET /health` | 6 | 0 (0.00%) | 58 | 66 | 170 | 170 | 0.96 |
+| `POST /predict` | 44 | 0 (0.00%) | 179 | 180 | 290 | 400 | 7.03 |
+| **Aggregated** | **50** | **0 (0.00%)** | **165** | **170** | **290** | **400** | **7.99** |
+
+### ONNX Export, Parity & CPU Inference (`batch_size=1`, `reports/cpu_benchmark_day10.json`)
+- **200-Image PyTorch vs ONNX Parity (`val` split):** `max_abs_diff = 9.06e-06` (`≤ 1e-4`), `mean_abs_diff = 8.91e-07` (**PASSED**)
+
+| Backend | Hardware | Size (MB) | p50 (ms) | p95 (ms) | p99 (ms) | Throughput (req/s) |
+|---|---|---|---|---|---|---|
+| PyTorch CPU | Intel i5-4590 (4C CPU) | 90.27 | 92.59 | 99.42 | 107.19 | 10.85 |
+| ONNX Runtime CPU | Intel i5-4590 (4C CPU) | 89.89 | 33.68 | 36.18 | 38.64 | 30.98 |
+| OpenVINO CPU | Intel i5-4590 (4C CPU) | 89.89 | 38.56 | 44.71 | 45.94 | 26.17 |
+
+---
+
+## Day 11 Benchmarks — Structured Pruning & INT8 PTQ (CPU) + Colab T4 Setup
+
+**Hardware & Software Configuration:**
+- **CPU:** Intel Core i5-4590 @ 3.30 GHz (4 cores / 4 threads, 8 GB RAM, Windows 10)
+- **Software:** Python `3.12.0`, PyTorch `2.14.0+cpu`, ONNX Runtime `1.32.0`
+- **GPU (Pending Colab T4):** TensorRT FP16 + NVIDIA Triton (`serving/triton/model_repository/pet_breed_trt/config.pbtxt`) is prepared for Colab T4 execution; see `docs/colab_trt_gpu_guide.md`.
+
+| Variant | Hardware | Eval Split | Top-1 | Top-1 Delta | Size (MB) | p50 (ms) | p95 (ms) | Throughput (req/s) |
+|---|---|---|---|---|---|---|---|---|
+| Baseline FP32 (PyTorch) | Intel i5-4590 (4C CPU) | `test` (3,669) | 0.9062 | — | 90.27 | 92.59 | 99.42 | 10.85 |
+| Baseline FP32 (ORT) | Intel i5-4590 (4C CPU) | `test` (3,669) | 0.9062 | — | 89.89 | 33.68 | 36.18 | 30.98 |
+| Structured Pruning (30% L2 `Conv2d`) | Intel i5-4590 (4C CPU) | `test` (3,669) | 0.0237 | -0.8825 | 90.27 | 77.85 | 83.64 | 12.62 |
+| INT8 Static PTQ (`model_int8.onnx`, 128 `val` imgs) | Intel i5-4590 (4C CPU) | `test` (3,669) | 0.3565 | -0.5497 | 22.98 | 24.11 | 25.68 | 41.07 |
+
+- **Honest observations (`reports/day11_cpu_optimization.json`):**
+  - *Structured pruning:* One-shot 30% L2 channel zeroing across all `Conv2d` layers without post-pruning fine-tuning breaks BatchNorm running statistics and residual feature alignment, collapsing accuracy (`-0.8825`) while keeping dense tensor shapes (`90.27 MB`).
+  - *INT8 PTQ:* Static QDQ quantization shrinks the model by `3.91×` (`22.98 MB`) and improves CPU `p95` (`25.68 ms` vs `36.18 ms`), but `QUInt8` activation quantization without QAT introduces severe accuracy degradation (`-0.5497`) on fine-grained 37-breed classification.

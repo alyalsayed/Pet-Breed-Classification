@@ -1,0 +1,45 @@
+{
+  "hardware": {
+    "platform": "Windows-10-10.0.19045-SP0",
+    "processor": "Intel64 Family 6 Model 60 Stepping 3, GenuineIntel",
+    "cpu_count": 4
+  },
+  "software": {
+    "python": "3.12.0",
+    "torch": "2.14.0+cpu",
+    "onnx": "1.23.2",
+    "onnxruntime": "1.32.0",
+    "openvino": "2026.4.1-22982-e213a147257-releases/2026/4"
+  },
+  "config": {
+    "batch_size": 1,
+    "num_warmup": 10,
+    "num_runs": 60
+  },
+  "backends": {
+    "pytorch_cpu": {
+      "p50_ms": 92.59,
+      "p95_ms": 99.42,
+      "p99_ms": 107.19,
+      "mean_ms": 92.13,
+      "throughput_rps": 10.85,
+      "size_mb": 90.27
+    },
+    "onnxruntime_cpu": {
+      "p50_ms": 33.68,
+      "p95_ms": 36.18,
+      "p99_ms": 38.64,
+      "mean_ms": 32.28,
+      "throughput_rps": 30.98,
+      "size_mb": 89.89
+    },
+    "openvino_cpu": {
+      "p50_ms": 38.56,
+      "p95_ms": 44.71,
+      "p99_ms": 45.94,
+      "mean_ms": 38.21,
+      "throughput_rps": 26.17,
+      "size_mb": 89.89
+    }
+  }
+}

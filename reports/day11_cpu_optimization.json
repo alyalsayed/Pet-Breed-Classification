@@ -1,0 +1,51 @@
+{
+  "hardware": {
+    "platform": "Windows-10-10.0.19045-SP0",
+    "processor": "Intel64 Family 6 Model 60 Stepping 3, GenuineIntel",
+    "cpu_count": 4
+  },
+  "software": {
+    "python": "3.12.0",
+    "torch": "2.14.0+cpu",
+    "onnxruntime": "1.32.0"
+  },
+  "structured_pruning": {
+    "technique": "structured_pruning_l2_conv2d",
+    "target_channel_sparsity": 0.3,
+    "global_weight_sparsity": 0.2987,
+    "total_params": 23583845,
+    "zero_params": 7043817,
+    "eval_split": "test",
+    "baseline_top1": 0.9062,
+    "pruned_top1": 0.0237,
+    "top1_delta": -0.8825,
+    "size_mb": 90.27,
+    "weights_path": "models\\resnet50_pruned.pt",
+    "cpu_latency": {
+      "p50_ms": 77.85,
+      "p95_ms": 83.64,
+      "p99_ms": 96.63,
+      "mean_ms": 79.24,
+      "throughput_rps": 12.62
+    }
+  },
+  "int8_ptq": {
+    "technique": "int8_ptq_static_qdq",
+    "calibration_split": "val",
+    "calibration_images": 128,
+    "eval_split": "test",
+    "fp32_onnx_top1": 0.9062,
+    "int8_onnx_top1": 0.3565,
+    "top1_delta": -0.5497,
+    "fp32_size_mb": 89.89,
+    "int8_size_mb": 22.98,
+    "onnx_path": "models\\model_int8.onnx",
+    "cpu_latency": {
+      "p50_ms": 24.11,
+      "p95_ms": 25.68,
+      "p99_ms": 28.36,
+      "mean_ms": 24.35,
+      "throughput_rps": 41.07
+    }
+  }
+}
