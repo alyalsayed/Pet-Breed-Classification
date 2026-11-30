@@ -1,0 +1,15 @@
+service: "serving.service:PetBreedService"
+labels:
+  owner: pet-breed-classification
+  stage: production
+include:
+  - "serving/*.py"
+  - "src/**/*.py"
+  - "data/processed/label_map.json"
+python:
+  packages:
+    - "torch"
+    - "torchvision"
+    - "pillow"
+    - "numpy"
+    - "mlflow"

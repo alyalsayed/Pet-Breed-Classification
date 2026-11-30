@@ -23,28 +23,30 @@ def get_device() -> torch.device:
     return torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
-def build_model(backbone_name: str ="resnet50") -> nn.Module:
-    """Build an ImageNet-pretrained backbone with its final classifier
-    layer replaced for config.NUM_CLASSES breeds. Explicit and simple:
-    each weight set is named directly, and torchvision downloads it to
-    its local cache automatically the first time this runs.
+def build_model(
+    backbone_name: str = "resnet50", pretrained: bool = True
+) -> nn.Module:
+    """Build a backbone model with its final classifier layer replaced for config.NUM_CLASSES breeds.
 
-    ResNet-family models expose their final layer as `.fc`; MobileNetV3
-    exposes it as the last layer of its `.classifier` Sequential — that's
-    the one real structural difference handled below.
+    When pretrained=True, downloads and loads ImageNet weights (useful for training).
+    When pretrained=False, initializes the architecture without downloading weights
+    (useful for inference where fine-tuned checkpoint weights are immediately loaded).
     """
     if backbone_name == "resnet50":
-        model = resnet50(weights=ResNet50_Weights.IMAGENET1K_V2)
+        weights = ResNet50_Weights.IMAGENET1K_V2 if pretrained else None
+        model = resnet50(weights=weights)
         model.fc = nn.Linear(model.fc.in_features, config.NUM_CLASSES)
         return model
 
     if backbone_name == "resnet18":
-        model = resnet18(weights=ResNet18_Weights.IMAGENET1K_V1)
+        weights = ResNet18_Weights.IMAGENET1K_V1 if pretrained else None
+        model = resnet18(weights=weights)
         model.fc = nn.Linear(model.fc.in_features, config.NUM_CLASSES)
         return model
 
     if backbone_name == "mobilenet_v3_small":
-        model = mobilenet_v3_small(weights=MobileNet_V3_Small_Weights.IMAGENET1K_V1)
+        weights = MobileNet_V3_Small_Weights.IMAGENET1K_V1 if pretrained else None
+        model = mobilenet_v3_small(weights=weights)
         in_features = model.classifier[-1].in_features
         model.classifier[-1] = nn.Linear(in_features, config.NUM_CLASSES)
         return model

@@ -22,6 +22,7 @@ from pathlib import Path
 from PIL import Image
 
 from pet_breed_classification import config
+from pet_breed_classification.data import transforms as features
 from pet_breed_classification.data.manifest import load_split_records
 from pet_breed_classification.evaluation import robustness as corruption_effects
 

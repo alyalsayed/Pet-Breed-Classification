@@ -7,7 +7,9 @@ them in individual modules — e.g. corruption-suite output paths (Day 3),
 training hyperparameters (Day 4+).
 """
 
+import os
 from pathlib import Path
+import tempfile
 
 # --- Repo-root-relative filesystem layout: raw data ---
 DATA_ROOT = Path("data/raw")
@@ -38,7 +40,11 @@ MODEL_VERSION = "v1"
 DATASET_NAME = "oxford-iiit-pet"
 
 MLFLOW_EXPERIMENT_NAME = "pet-breed-classification"
+MLFLOW_REGISTERED_MODEL_NAME = "PetBreedClassifier"
 CHECKPOINT_DIR = Path("models")
+DEFAULT_MODEL_CACHE_DIR = Path(
+    os.getenv("PET_BREED_CACHE_DIR", Path(tempfile.gettempdir()) / "pet_breed_classification_cache")
+)
 
 # --- Corruption suite (corruption_effects.py, corruptions.py) ---
 SEVERITY_LEVELS = (1, 2, 3)

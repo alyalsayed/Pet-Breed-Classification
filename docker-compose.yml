@@ -1,0 +1,66 @@
+# ==============================================================================
+# Docker Compose: Production Serving with MLflow Model Registry & Local Caching
+# ==============================================================================
+
+services:
+  # ── MLflow Tracking & Registry Server ───────────────────────────────────────
+  mlflow:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: pet-breed-classification-mlflow:latest
+    container_name: pet-breed-mlflow
+    restart: unless-stopped
+    command: >
+      mlflow server
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --default-artifact-root /mlflow/artifacts
+      --host 0.0.0.0
+      --port 5000
+      --allowed-hosts "*"
+    ports:
+      - "5000:5000"
+    volumes:
+      # Mount tracking store and artifact repository paths
+      - ./mlflow.db:/mlflow/mlflow.db
+      - ./mlruns:/mlflow/artifacts
+      - ./mlruns:/home/aly/projects/final_project/Pet-Breed-Classification/mlruns
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:5000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # ── FastAPI Production Serving Service ─────────────────────────────────────
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: pet-breed-classification-api:latest
+    container_name: pet-breed-api
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+      - MLFLOW_REGISTERED_MODEL_NAME=PetBreedClassifier
+      - PET_BREED_CACHE_DIR=/app/model_cache
+    volumes:
+      # Named persistent volume to cache downloaded weights and serving sidecars
+      - model_cache:/app/model_cache
+      - ./models:/app/models:ro
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  model_cache:
+    name: pet_breed_model_cache
+    driver: local

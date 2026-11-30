@@ -142,10 +142,7 @@ def predict_single_image(
 
 
 def default_checkpoint_dir() -> Path:
-    """Find the best available checkpoint directory."""
-    candidate = config.CHECKPOINT_DIR / "candidate_masked-gnu-592"
-    if candidate.exists():
-        return candidate
+    """Find the default checkpoint directory for local development."""
     return config.CHECKPOINT_DIR
 
 
@@ -199,7 +196,7 @@ def main() -> None:
     print(f"Abstention threshold:{threshold:.4f}")
 
     # Build model & load weights
-    model = build_model(backbone_name).to(device)
+    model = build_model(backbone_name, pretrained=False).to(device)
     load_checkpoint(model, backbone_name, device, checkpoint_dir=checkpoint_dir)
     model.eval()
 
