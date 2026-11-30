@@ -1,0 +1,56 @@
+# Version control & git metadata
+.git
+.github
+.gitignore
+.gitattributes
+
+# Virtual environments
+.venv
+venv
+env
+
+# Bytecode & caches
+__pycache__
+*.py[cod]
+*$py.class
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.coverage
+htmlcov
+
+# DVC data versioning
+.dvc
+.dvc/cache
+.dvc/tmp
+
+# Large local files, runs, datasets, and reports
+data/raw
+data/processed/splits
+data/processed/corrupted
+data/processed/manifest.json
+data/processed/corrupted_manifest.json
+models
+mlruns
+reports
+tests
+
+# Databases & local state
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# Docker compose, docs, scripts, and non-API serving configs
+docker-compose*.yml
+docs
+scripts
+serving/triton
+plan.md
+bentofile.yaml
+*.pt
+*.pth
+*.onnx
+*.plan
+.env
+.env.*

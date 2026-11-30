@@ -2,7 +2,7 @@ stages:
   make_splits:
     cmd: uv run data
     deps:
-      - src/pet_breed_classification/data.py
+      - src/pet_breed_classification/data/download.py
       - src/pet_breed_classification/config.py
       - data/raw/oxford-iiit-pet
     outs:
@@ -16,7 +16,7 @@ stages:
   build_manifest:
     cmd: uv run manifest
     deps:
-      - src/pet_breed_classification/manifest.py
+      - src/pet_breed_classification/data/manifest.py
       - src/pet_breed_classification/config.py
       - data/raw/oxford-iiit-pet
       - data/processed/splits/train.txt
@@ -31,11 +31,11 @@ stages:
   build_corruptions:
     cmd: uv run corruptions
     deps:
-      - src/pet_breed_classification/corruptions.py
-      - src/pet_breed_classification/helpers/corruption_effects.py
-      - src/pet_breed_classification/features.py
+      - src/pet_breed_classification/data/corruptions.py
+      - src/pet_breed_classification/evaluation/robustness.py
+      - src/pet_breed_classification/data/transforms.py
       - src/pet_breed_classification/config.py
-      - src/pet_breed_classification/manifest.py
+      - src/pet_breed_classification/data/manifest.py
       - data/processed/manifest.json
       - data/processed/splits/test.txt
     outs:

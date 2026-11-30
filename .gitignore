@@ -149,6 +149,7 @@ activemq-data/
 
 # Environments
 .env
+.env.*
 .envrc
 .venv
 env/
@@ -220,7 +221,21 @@ __marimo__/
 /mlruns/*
 !/mlruns/.gitkeep
 mlflow.db
+*.db
+*.sqlite
+*.sqlite3
 
 # Ignore model checkpoint files inside root /models/, but keep the folder tracked via .gitkeep
 /models/*
 !/models/.gitkeep
+*.plan
+*.engine
+
+# Ignore noisy intermediate Locust CSVs (keep HTML & summary stats)
+reports/locust_*_exceptions.csv
+reports/locust_*_failures.csv
+reports/locust_*_stats_history.csv
+
+# Temporary directories
+tmp/
+temp/
