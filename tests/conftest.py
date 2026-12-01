@@ -38,8 +38,9 @@ class _DeterministicMockClassifier(nn.Module):
 
 @pytest.fixture(autouse=True, scope="session")
 def mock_serving_model_when_weights_missing() -> None:
-    """Inject a deterministic mock classifier in CI when trained .pt weights are absent."""
+    """Inject a deterministic mock classifier in CI when trained weights are absent."""
     weights_path = config.CHECKPOINT_DIR / "resnet50_best.pt"
+    onnx_path = config.CHECKPOINT_DIR / "resnet50_best.onnx"
     if weights_path.exists():
         yield
         return
@@ -84,8 +85,9 @@ def mock_serving_model_when_weights_missing() -> None:
     app_mod = sys.modules["pet_breed_classification.api.app"]
     bento_cls = getattr(svc_mod.PetBreedService, "inner", svc_mod.PetBreedService)
 
-    mp.setattr(deps_mod, "load_api_state", _mock_load_api_state)
-    mp.setattr(app_mod, "load_api_state", _mock_load_api_state)
+    if not onnx_path.exists():
+        mp.setattr(deps_mod, "load_api_state", _mock_load_api_state)
+        mp.setattr(app_mod, "load_api_state", _mock_load_api_state)
     mp.setattr(bento_cls, "_load_from_bento_or_fallback", _mock_bento_load)
 
     yield
