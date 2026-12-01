@@ -56,6 +56,9 @@ dev = [
 
 [tool.pytest.ini_options]
 pythonpath = [".", "src"]
+markers = [
+    "integration: tests requiring local DVC dataset images and/or trained model weights",
+]
 
 
 [[tool.uv.index]]

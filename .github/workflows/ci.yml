@@ -31,8 +31,9 @@ jobs:
       - name: Lint codebase
         run: uv run ruff check --select E9,F63,F7,F82,F841,W191,E711,E712,E721,E722,E401,E701,E702,E703,E741 src tests
 
-      - name: Run test suite
-        run: uv run pytest -v
+      - name: Run unit & serving test suite
+        # Integration tests require DVC-tracked raw images and .gitignore'd 90MB model weights
+        run: uv run pytest -v -m "not integration"
 
       - name: Top-1 accuracy quality gate
         run: uv run quality-gate --min-top1 0.90

@@ -22,6 +22,8 @@ from pet_breed_classification.data.manifest import load_split_records
 NUM_PARITY_TEST_IMAGES = 20
 PARITY_TOLERANCE = 1e-4
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture(scope="module")
 def client() -> TestClient:

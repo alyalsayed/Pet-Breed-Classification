@@ -18,6 +18,8 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
+
+pytestmark = pytest.mark.integration
 from PIL import Image
 
 from pet_breed_classification import config

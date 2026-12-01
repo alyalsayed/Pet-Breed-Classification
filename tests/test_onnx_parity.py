@@ -2,10 +2,14 @@
 
 from pathlib import Path
 
+import pytest
+
 from pet_breed_classification.inference.cpu_backends import (
     export_to_onnx,
     verify_onnx_parity,
 )
+
+pytestmark = pytest.mark.integration
 
 
 def test_onnx_export_and_200_image_parity():

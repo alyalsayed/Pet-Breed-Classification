@@ -225,9 +225,11 @@ mlflow.db
 *.sqlite
 *.sqlite3
 
-# Ignore model checkpoint files inside root /models/, but keep the folder tracked via .gitkeep
+# Ignore model checkpoint files inside root /models/, but keep .gitkeep and small metadata JSONs
 /models/*
 !/models/.gitkeep
+!/models/resnet50_best_calibration.json
+!/models/resnet50_best_transform.json
 *.plan
 *.engine
 

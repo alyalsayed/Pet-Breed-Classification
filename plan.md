@@ -178,7 +178,7 @@
 - [ ] Drift-threshold alert → Airflow retraining DAG triggered run shown in README
 - [ ] Retraining quality gate enforced (promote only if top-1 ≥ Production − 0.01)
 - [x] Structured pruning applied; sparsity + accuracy delta documented
-- [x] INT8 PTQ with calibration set; `model_int8.onnx` committed
+- [ ] INT8 PTQ with calibration set; `model_int8.onnx` committed (generated & evaluated locally/Colab; `/models/*` binaries are `.gitignore`d, not committed to Git)
 - [ ] QAT run; accuracy compared against PTQ
 - [ ] ResNet-50 → MobileNetV3-Small distillation; student weights committed
 - [ ] Final benchmark table: baseline / pruned / PTQ / QAT / distilled / TensorRT FP16 (top-1, p95, size, hardware)

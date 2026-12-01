@@ -1,0 +1,38 @@
+{
+  "backbone": "resnet50",
+  "temperature": 0.7726433277130127,
+  "ece_before": 0.054703830617958304,
+  "ece_after": 0.036881668300464285,
+  "target_selective_accuracy": 0.95,
+  "threshold": 0.34807226061820984,
+  "coverage": 0.9927404718693285,
+  "selective_accuracy": 0.9506398537477148,
+  "overall_accuracy": 0.9473684210526315,
+  "top_confused_pairs": [
+    [
+      "basset_hound",
+      "beagle",
+      4
+    ],
+    [
+      "Egyptian_Mau",
+      "Bengal",
+      3
+    ],
+    [
+      "Ragdoll",
+      "Birman",
+      2
+    ],
+    [
+      "american_bulldog",
+      "boxer",
+      2
+    ],
+    [
+      "Bengal",
+      "Egyptian_Mau",
+      1
+    ]
+  ]
+}

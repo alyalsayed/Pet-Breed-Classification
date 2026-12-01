@@ -71,6 +71,7 @@ def clean_test_image_ids() -> set[str]:
 
 
 # checks 5 images per corruption/severity bucket)
+@pytest.mark.integration
 def test_sampled_corrupted_images_exist_and_open(corrupted_manifest):
     from collections import defaultdict
     
