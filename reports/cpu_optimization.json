@@ -1,0 +1,144 @@
+{
+  "hardware": {
+    "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+    "processor": "x86_64",
+    "cpu_count": 2,
+    "gpu_available": true,
+    "gpu_name": "Tesla T4"
+  },
+  "software": {
+    "python": "3.13.16",
+    "torch": "2.14.1+cu130",
+    "onnxruntime": "1.32.0"
+  },
+  "physical_structured_pruning": {
+    "technique": "physical_structured_pruning_l2_bottleneck",
+    "real_channel_reduction": true,
+    "target_channel_sparsity": 0.25,
+    "excluded_layers": [
+      "conv1_stem",
+      "downsample",
+      "bn3",
+      "fc"
+    ],
+    "pruned_blocks_count": 16,
+    "pruned_layers_sample": [
+      "layer1.0.conv1/conv2/conv3",
+      "layer1.1.conv1/conv2/conv3",
+      "layer1.2.conv1/conv2/conv3"
+    ],
+    "bn_recalibrated_train_images": 256,
+    "finetune_epochs": 3,
+    "eval_device": "cuda",
+    "seed": 42,
+    "baseline_params": 23583845,
+    "pruned_params": 16288933,
+    "param_reduction_pct": 30.93,
+    "eval_split": "test",
+    "baseline_top1": 0.9062,
+    "pruned_top1": 0.8942,
+    "top1_delta": -0.012,
+    "baseline_size_mb": 90.27,
+    "size_mb": 62.45,
+    "weights_path": "models/resnet50_pruned_struct.pt",
+    "cpu_latency": {
+      "p50_ms": 102.62,
+      "p95_ms": 119.33,
+      "p99_ms": 122.66,
+      "mean_ms": 103.94,
+      "throughput_rps": 9.62
+    }
+  },
+  "int8_ptq_symmetric": {
+    "technique": "int8_ptq_static_qdq_symmetric",
+    "selected_variant": "qint8_percentile_excl",
+    "val_comparison": {
+      "qint8_minmax_all": {
+        "calibrate_method": "MinMax",
+        "activation_type": "QInt8",
+        "weight_type": "QInt8",
+        "per_channel": true,
+        "excluded_nodes": [],
+        "val_top1": 0.7114,
+        "logit_error_val32": {
+          "mean_abs_diff": 0.9737,
+          "max_abs_diff": 6.847,
+          "cosine_sim_mean": 0.9534
+        },
+        "size_mb": 22.98
+      },
+      "qint8_minmax_excl": {
+        "calibrate_method": "MinMax",
+        "activation_type": "QInt8",
+        "weight_type": "QInt8",
+        "per_channel": true,
+        "excluded_nodes": [
+          "/conv1/Conv",
+          "/fc/Gemm"
+        ],
+        "val_top1": 0.8221,
+        "logit_error_val32": {
+          "mean_abs_diff": 0.6306,
+          "max_abs_diff": 5.2016,
+          "cosine_sim_mean": 0.9721
+        },
+        "size_mb": 23.22
+      },
+      "qint8_percentile_excl": {
+        "calibrate_method": "Percentile",
+        "activation_type": "QInt8",
+        "weight_type": "QInt8",
+        "per_channel": true,
+        "excluded_nodes": [
+          "/conv1/Conv",
+          "/fc/Gemm"
+        ],
+        "val_top1": 0.9365,
+        "logit_error_val32": {
+          "mean_abs_diff": 0.1225,
+          "max_abs_diff": 0.8275,
+          "cosine_sim_mean": 0.999
+        },
+        "size_mb": 23.22
+      },
+      "qint8_entropy_excl": {
+        "calibrate_method": "Entropy",
+        "activation_type": "QInt8",
+        "weight_type": "QInt8",
+        "per_channel": true,
+        "excluded_nodes": [
+          "/conv1/Conv",
+          "/fc/Gemm"
+        ],
+        "val_top1": 0.8221,
+        "logit_error_val32": {
+          "mean_abs_diff": 0.6306,
+          "max_abs_diff": 5.2016,
+          "cosine_sim_mean": 0.9721
+        },
+        "size_mb": 23.22
+      }
+    },
+    "calibration_split": "val",
+    "calibration_images": 64,
+    "excluded_nodes": [
+      "/conv1/Conv",
+      "/fc/Gemm"
+    ],
+    "seed": 42,
+    "eval_split": "test",
+    "fp32_onnx_top1": 0.9062,
+    "int8_onnx_top1": 0.9041,
+    "top1_delta": -0.0021,
+    "fp32_size_mb": 89.89,
+    "int8_size_mb": 23.22,
+    "onnx_path": "models/model_int8_improved.onnx",
+    "cpu_latency": {
+      "p50_ms": 87.21,
+      "p95_ms": 125.06,
+      "p99_ms": 130.96,
+      "mean_ms": 97.66,
+      "throughput_rps": 10.24
+    }
+  }
+}
