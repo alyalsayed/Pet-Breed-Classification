@@ -66,7 +66,7 @@ jobs:
         run: uv run quality-gate --min-top1 0.90 --onnx-path models/resnet50_best.onnx
 
       - name: Upload validated ONNX artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: validated-onnx-model
           path: models/resnet50_best.onnx
