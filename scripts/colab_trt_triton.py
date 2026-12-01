@@ -75,21 +75,48 @@ def build_trt_engine(
     config = builder.create_builder_config()
     config.set_memory_pool_limit(trt.MemoryPoolType.WORKSPACE, workspace_bytes)
 
-    fp16_supported = bool(getattr(builder, "platform_has_fast_fp16", False))
-    if not fp16_supported:
-        try:
-            import torch
+    has_fp16_flag = hasattr(trt.BuilderFlag, "FP16")
+    fp16_enabled = False
+    if has_fp16_flag:
+        fp16_supported = bool(getattr(builder, "platform_has_fast_fp16", False))
+        if not fp16_supported:
+            try:
+                import torch
 
-            if torch.cuda.is_available() and torch.cuda.get_device_capability(0)[0] >= 7:
-                fp16_supported = True
-        except Exception:
-            pass
-
-    if fp16_supported:
-        config.set_flag(trt.BuilderFlag.FP16)
-        print("FP16 precision enabled.")
+                if torch.cuda.is_available() and torch.cuda.get_device_capability(0)[0] >= 7:
+                    fp16_supported = True
+            except Exception:
+                pass
+        if fp16_supported:
+            config.set_flag(trt.BuilderFlag.FP16)
+            fp16_enabled = True
+            print("FP16 precision enabled via BuilderFlag.FP16.")
+        else:
+            print("Warning: FP16 fast math not supported on this device; building FP32 engine.")
     else:
-        print("Warning: FP16 fast math not supported on this device; building FP32 engine.")
+        # TensorRT 11+ removed BuilderFlag.FP16 in favor of strongly typed ONNX graphs
+        try:
+            import onnx
+            from onnxconverter_common import float16
+
+            fp16_onnx_path = onnx_path.with_name(f"{onnx_path.stem}_fp16.onnx")
+            fp16_model = float16.convert_float_to_float16(
+                onnx.load(str(onnx_path)), keep_io_types=True
+            )
+            onnx.save(fp16_model, str(fp16_onnx_path))
+
+            network = builder.create_network()
+            parser = trt.OnnxParser(network, logger)
+            if not parser.parse_from_file(str(fp16_onnx_path)):
+                errors = [str(parser.get_error(i)) for i in range(parser.num_errors)]
+                raise RuntimeError("FP16 ONNX parsing failed:\n" + "\n".join(errors))
+            fp16_enabled = True
+            print(f"FP16 precision enabled via strongly typed ONNX ({fp16_onnx_path.name}).")
+        except ImportError:
+            print(
+                "Note: TensorRT 11+ uses strongly typed networks (BuilderFlag.FP16 removed). "
+                "Install 'onnxconverter-common' for FP16 ONNX conversion; building FP32 engine."
+            )
 
     profile = builder.create_optimization_profile()
     profile.set_shape(
@@ -119,7 +146,7 @@ def build_trt_engine(
 
     return {
         "tensorrt_version": str(trt.__version__),
-        "fp16_enabled": fp16_supported,
+        "fp16_enabled": fp16_enabled,
         "plan_path": str(plan_path),
         "plan_size_mb": plan_size_mb,
         "dynamic_batch": {"min": min_batch, "opt": opt_batch, "max": max_batch},
@@ -152,14 +179,21 @@ def benchmark_trt_engine(
     device = torch.device("cuda:0")
     stream = torch.cuda.Stream(device=device)
 
+    dtype_map = {
+        trt.DataType.FLOAT: torch.float32,
+        trt.DataType.HALF: torch.float16,
+    }
+    in_dtype = dtype_map.get(engine.get_tensor_dtype(input_name), torch.float32)
+    out_dtype = dtype_map.get(engine.get_tensor_dtype(output_name), torch.float32)
+
     results: dict[str, Any] = {}
     for bs in batch_sizes:
         input_shape = (bs, 3, 224, 224)
         context.set_input_shape(input_name, input_shape)
         output_shape = tuple(context.get_tensor_shape(output_name))
 
-        in_tensor = torch.randn(input_shape, dtype=torch.float32, device=device)
-        out_tensor = torch.empty(output_shape, dtype=torch.float32, device=device)
+        in_tensor = torch.randn(input_shape, dtype=in_dtype, device=device)
+        out_tensor = torch.empty(output_shape, dtype=out_dtype, device=device)
         context.set_tensor_address(input_name, in_tensor.data_ptr())
         context.set_tensor_address(output_name, out_tensor.data_ptr())
 
