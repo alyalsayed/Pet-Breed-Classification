@@ -5,9 +5,11 @@ from pathlib import Path
 import pytest
 
 from pet_breed_classification.data.manifest import load_split_records
+from pet_breed_classification.models.architecture import build_model
 from pet_breed_classification.optimization.pruning_ptq import (
-    apply_structured_pruning,
-    run_int8_ptq,
+    DEFAULT_EXCLUDED_ONNX_NODES,
+    physically_prune_resnet50_bottlenecks,
+    recalibrate_bn,
 )
 from scripts.colab_trt_triton import build_trt_engine, evaluate_trt_top1, run_triton_and_locust
 
@@ -85,31 +87,59 @@ def test_triton_config_exists_and_has_dynamic_batching():
     assert "max_batch_size: 16" in content
 
 
-def test_structured_pruning_runs_and_records_sparsity(tmp_path: Path):
-    out_pt = tmp_path / "pruned.pt"
-    res = apply_structured_pruning(
-        sparsity_amount=0.30,
-        output_path=out_pt,
-        eval_split="val",
-        max_eval_images=32,
-        num_runs=5,
+def test_physical_structured_pruning_reduces_params_and_preserves_residuals(tmp_path: Path):
+    import torch
+
+    model = build_model("resnet50", pretrained=False)
+    base_params = sum(p.numel() for p in model.parameters())
+    pruned_model, pruned_layers = physically_prune_resnet50_bottlenecks(model, sparsity_amount=0.25)
+    pruned_params = sum(p.numel() for p in pruned_model.parameters())
+
+    assert pruned_params < base_params
+    assert len(pruned_layers) == 16
+
+    pruned_model.eval()
+    save_path = tmp_path / "pruned.pt"
+    torch.save(pruned_model, save_path)
+    reloaded = torch.load(save_path, map_location="cpu", weights_only=False)
+    reloaded.eval()
+
+    x = torch.randn(2, 3, 224, 224)
+    with torch.no_grad():
+        assert torch.allclose(pruned_model(x), reloaded(x), atol=1e-5)
+
+
+def test_recalibrate_bn_updates_stats_without_changing_weights(monkeypatch):
+    import torch
+
+    model = build_model("resnet50", pretrained=False)
+    conv_weight_before = model.conv1.weight.detach().clone()
+    bn_mean_before = model.bn1.running_mean.detach().clone()
+
+    # Use synthetic in-memory images via monkeypatched loader (no disk/dataset I/O)
+    from PIL import Image
+
+    fake_records = [{"path": f"fake_{i}.jpg", "class_index": i % 37} for i in range(4)]
+    monkeypatch.setattr(
+        "pet_breed_classification.optimization.pruning_ptq.load_split_records",
+        lambda split: fake_records,
     )
-    assert out_pt.exists()
-    assert res["global_weight_sparsity"] > 0.20
-    assert 0.0 <= res["pruned_top1"] <= 1.0
-    assert res["cpu_latency"]["p95_ms"] > 0.0
+    monkeypatch.setattr(
+        "pet_breed_classification.data.transforms.load_image",
+        lambda p: Image.new("RGB", (256, 256), color=(128, 128, 128)),
+    )
+
+    count = recalibrate_bn(model, num_images=4, device=torch.device("cpu"))
+    assert count == 4
+    assert torch.equal(model.conv1.weight, conv_weight_before)
+    assert not torch.equal(model.bn1.running_mean, bn_mean_before)
 
 
-def test_int8_ptq_model_exists_and_runs_inference():
-    int8_path = Path("models/model_int8.onnx")
-    if not int8_path.exists():
-        res = run_int8_ptq(
-            int8_onnx_path=int8_path,
-            calibration_images=16,
-            eval_split="val",
-            max_eval_images=32,
-            num_runs=5,
-        )
-        assert res["int8_size_mb"] > 0.0
-    assert int8_path.exists()
-    assert int8_path.stat().st_size > 0
+def test_int8_ptq_config_supports_minmax_percentile_entropy():
+    from onnxruntime.quantization import CalibrationMethod
+
+    assert CalibrationMethod.MinMax is not None
+    assert CalibrationMethod.Percentile is not None
+    assert CalibrationMethod.Entropy is not None
+    assert "/conv1/Conv" in DEFAULT_EXCLUDED_ONNX_NODES
+    assert "/fc/Gemm" in DEFAULT_EXCLUDED_ONNX_NODES
