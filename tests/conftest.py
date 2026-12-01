@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import sys
 from typing import Any
 
 import pytest
@@ -72,9 +73,16 @@ def mock_serving_model_when_weights_missing() -> None:
         self.threshold = threshold
         self.model_version = config.MODEL_VERSION
 
-    mp.setattr("pet_breed_classification.api.dependencies.load_api_state", _mock_load_api_state)
-    mp.setattr("pet_breed_classification.api.app.load_api_state", _mock_load_api_state)
-    mp.setattr("serving.service.PetBreedService._load_from_bento_or_fallback", _mock_bento_load)
+    import pet_breed_classification.api.app  # noqa: F401
+    import pet_breed_classification.api.dependencies as deps_mod
+    import serving.service as svc_mod
+
+    app_mod = sys.modules["pet_breed_classification.api.app"]
+    bento_cls = getattr(svc_mod.PetBreedService, "inner", svc_mod.PetBreedService)
+
+    mp.setattr(deps_mod, "load_api_state", _mock_load_api_state)
+    mp.setattr(app_mod, "load_api_state", _mock_load_api_state)
+    mp.setattr(bento_cls, "_load_from_bento_or_fallback", _mock_bento_load)
 
     yield
     mp.undo()
