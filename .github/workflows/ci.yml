@@ -139,7 +139,8 @@ jobs:
             sleep 2
           done
 
-          python3 -c "from PIL import Image; Image.new('RGB', (224, 224), (120, 80, 40)).save('/tmp/smoke.jpg')"
+          docker exec api-smoke python -c "from PIL import Image; Image.new('RGB', (224, 224), (120, 80, 40)).save('/tmp/smoke.jpg')"
+          docker cp api-smoke:/tmp/smoke.jpg /tmp/smoke.jpg
           RESP=$(curl -fsS -F "file=@/tmp/smoke.jpg" http://127.0.0.1:8000/predict) || {
             echo "ERROR: /predict failed"
             docker logs api-smoke
