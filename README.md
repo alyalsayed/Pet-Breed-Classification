@@ -8,8 +8,7 @@ A production-oriented computer vision MLOps service built on the **Oxford-IIIT P
 
 * **Reproducible Data Foundation:** Deterministic `train`/`val`/`test` splits (`SPLIT_SEED = 42`), sorted 37-class `label_map.json`, JSON manifests, and a 6-type × 3-severity synthetic corruption suite orchestrated via DVC (`dvc.yaml`).
 * **Multi-Backbone Experiment Tracking & Registry:** 5 MLflow runs across 3 backbones (`resnet50`, `resnet18`, `mobilenet_v3_small`), temperature scaling calibration (`ECE: 0.0547 → 0.0369`), and `PetBreedClassifier@production` registered in MLflow.
-* **Production Serving & Parity:** FastAPI (`/predict`, `/health`) with strict input validation (`422` on invalid/oversized payloads, `.convert("RGB")` for 4-channel PNGs), train-vs-serve logit parity (`≤ 1e-4`), BentoML adaptive-batching `PetBreedService`, and multi-stage Docker Compose deployment.
-* **CI/CD Quality Gate:** GitHub Actions pipeline running `ruff` lint, `pytest`, a top-1 accuracy quality gate (`>= 0.90`), and Docker build/push.
+* **Production Serving & CI/CD:** FastAPI (`/predict`, `/health`) with PyTorch `.pt` primary loading and ONNX Runtime CPU fallback, BentoML adaptive-batching `PetBreedService`, multi-stage ONNX-backed `Dockerfile` + `docker-compose.yml`, and a green GitHub Actions CI/CD pipeline (`uv sync --locked`, Ruff lint/format, `pytest --cov`, `gdown` + SHA-256 ONNX verification, ONNX-validated `quality-gate`, live Docker `/health` + `/predict` smoke test, and Docker Hub push).
 * **Inference Optimization & Hardware-Labeled Benchmarks:** ONNX Runtime & OpenVINO CPU acceleration, physical ResNet-50 bottleneck channel pruning (`-30.93%` params, `62.45 MB`), symmetric `QInt8` static PTQ (`23.22 MB`, `0.9041` Top-1), and TensorRT 11.5 FP16 on NVIDIA Tesla T4 (`45.27 MB`, `3.888 ms` p95 at `batch=1`, `1,822.96 img/s` at `batch=8`).
 
 ---
@@ -181,12 +180,22 @@ uv run bentoml models list
 uv run bentoml serve serving.service:PetBreedService --port 3000
 ```
 
-### 3. CI/CD Pipeline (`.github/workflows/ci.yml`)
-Runs on every push and pull request to `main`:
-1. **Lint:** `uv run ruff check ... src tests`
-2. **Unit & Serving Test Suite:** `uv run pytest -v -m "not integration"` (uses a deterministic lightweight mock classifier in `tests/conftest.py` when 90 MB `.pt` weights are absent; tests marked `@pytest.mark.integration` require local DVC images/weights and run locally).
-3. **Top-1 Quality Gate:** `uv run quality-gate --min-top1 0.90` (reads Git-tracked `models/resnet50_best_calibration.json` and fails CI if top-1 drops below `0.90`).
-4. **Docker Build & Push:** Builds `Dockerfile` and pushes on `main` when `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets are configured.
+### 3. Docker Hub Prebuilt Image
+Verified CI/CD builds (`Run #30`) push `latest` and `sha-<short>` tags to Docker Hub:
+```bash
+docker pull <DOCKERHUB_USERNAME>/pet-breed-classification-api:latest
+docker run -d --name pet-breed-api -p 8000:8000 <DOCKERHUB_USERNAME>/pet-breed-classification-api:latest
+curl -fsS http://127.0.0.1:8000/health
+```
+
+### 4. CI/CD Pipeline (`.github/workflows/ci.yml`)
+Verified passing in **Run #30** (`e2d5c25`) on `main`:
+1. **Hardened Runner:** `permissions: contents: read`, `concurrency` cancellation, `timeout-minutes: 20`, pinned `uv` (`0.13.9`), and `uv sync --locked`.
+2. **Lint & Format:** `uv run ruff check .` and scoped `uv run ruff format --check ...`.
+3. **ONNX Verification:** Downloads `models/resnet50_best.onnx` via `gdown` (with `actions/cache@v4`), verifies **SHA-256**, and passes the artifact (`actions/upload-artifact@v4`) to the `docker` job.
+4. **Unit & Serving Tests:** `uv run pytest -v -m "not integration" --cov=pet_breed_classification --cov-report=term-missing` (`86 passed`; integration tests requiring DVC images/weights run locally).
+5. **ONNX Quality Gate:** `uv run quality-gate --min-top1 0.90 --onnx-path models/resnet50_best.onnx`.
+6. **Docker Smoke Test & Push:** Builds with `load: true`, polls `/health`, sends a `/predict` JPEG request, and pushes `latest` + `sha-<short>` (`docker/metadata-action@v5`) using `vars.DOCKERHUB_USERNAME` and `secrets.DOCKERHUB_TOKEN`.
 
 ---
 
@@ -222,7 +231,8 @@ uv run cpu-benchmark --num-images 200 --num-runs 60
 
 ## Documentation Links
 
-* [Execution Plan & Master Checklist (`plan.md`)](plan.md)
+* [Serving & CI/CD Architecture (`docs/serving_and_ci_cd.md`)](docs/serving_and_ci_cd.md)
+* [Optimization & Benchmarks Guide (`docs/optimization_and_benchmarks.md`)](docs/optimization_and_benchmarks.md)
 * [Data Foundation & Corruption Suite (`data/README.md`)](data/README.md)
 * [Colab T4 TensorRT 11.5 GPU Guide (`docs/colab_trt_gpu_guide.md`)](docs/colab_trt_gpu_guide.md)
 * [Colab T4 Pruning Fine-Tuning & INT8 PTQ Guide (`docs/colab_optimization_guide.md`)](docs/colab_optimization_guide.md)
@@ -230,8 +240,12 @@ uv run cpu-benchmark --num-images 200 --num-runs 60
 
 ---
 
-## Limitations & Planned Improvements
+## Limitations & Prioritized Next Steps
 
-* **NVIDIA Triton (`tritonserver`):** Triton model config (`serving/triton/model_repository/pet_breed_trt/config.pbtxt`) and `tests/locustfile_triton.py` are ready, but `tritonserver` is unavailable in Google Colab (no nested Docker), so live Triton serving and `reports/locust_trt.html` remain pending on a dedicated GPU host.
-* **DVC Lock Synchronization:** `dvc.lock` still references pre-refactor module paths (`src/pet_breed_classification/data.py`, etc.), and `uv run dvc status` timed out on Windows scanning ~91k files.
-* **Upcoming Phases:** Day 12 (QAT, ResNet-50 → MobileNetV3-Small distillation, unified benchmark table), Phase E (batch scoring, MMD/pixel drift detectors, Evidently, Prometheus/Grafana, Airflow retraining DAG, nginx 5/95 canary), and Phase F (final submission).
+* **Current Limitations:**
+  * *NVIDIA Triton (`tritonserver`):* Config (`serving/triton/model_repository/pet_breed_trt/config.pbtxt`) and `tests/locustfile_triton.py` are ready, but `tritonserver` is unavailable in Google Colab (no nested Docker), so live Triton serving and `reports/locust_trt.html` remain pending.
+  * *DVC Lock Paths:* `dvc.lock` still records pre-refactor module paths (`src/pet_breed_classification/data.py`, etc.). Safe fix on Linux/WSL: `dvc commit --force` to refresh dependency hashes against existing outputs without re-downloading data.
+* **Prioritized Next Development Plan:**
+  1. **Phase D — Day 12 (QAT + Knowledge Distillation + Benchmark Table):** Implement QAT (compare vs `0.9041` PTQ), distill ResNet-50 → MobileNetV3-Small (save student weights), and assemble the unified 6-row benchmark table.
+  2. **Phase E — Days 13–14 (Monitoring, Drift & Retraining Loop):** Batch-score `≥1,000` images, implement embedding (MMD/domain classifier) + pixel-statistics drift detectors scored against the corruption ground truth, add Evidently report, Prometheus `/metrics`, 3-panel Grafana dashboard, Airflow drift-triggered retraining DAG, and nginx 5/95 canary.
+  3. **Phase F — Day 15 (Final Polish & Submission):** Refresh `dvc.lock`, add full 5-session architecture diagram, and complete final verification.

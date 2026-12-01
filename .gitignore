@@ -238,6 +238,7 @@ reports/locust_*_exceptions.csv
 reports/locust_*_failures.csv
 reports/locust_*_stats_history.csv
 
-# Temporary directories
+# Temporary directories & local planning doc (kept locally for Antigravity)
 tmp/
 temp/
+plan.md
