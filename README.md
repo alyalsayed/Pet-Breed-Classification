@@ -95,15 +95,17 @@ Executed headless (`4` users, spawn rate `2/s`, `25s` duration) against `uvicorn
 
 **Hardware & Software Configuration:**
 - **CPU:** Intel Core i5-4590 @ 3.30 GHz (4 cores / 4 threads, 8 GB RAM, Windows 10)
-- **Software:** Python `3.12.0`, PyTorch `2.14.0+cpu`, ONNX Runtime `1.32.0`
-- **GPU (Pending Colab T4):** TensorRT FP16 + NVIDIA Triton (`serving/triton/model_repository/pet_breed_trt/config.pbtxt`) is prepared for Colab T4 execution; see `docs/colab_trt_gpu_guide.md`.
+- **Software (CPU):** Python `3.12.0`, PyTorch `2.14.0+cpu`, ONNX Runtime `1.32.0`
+- **GPU (Colab T4):** NVIDIA Tesla T4 (`15360 MiB`), Linux `6.6.159+`, Python `3.13.16`, TensorRT `11.5.0.63` (strongly typed FP16 ONNX → `model.plan`, dynamic batch `min=1, opt=8, max=16`; `tritonserver` unavailable in Colab so Triton/Locust was skipped and direct CUDA `execute_async_v3` was benchmarked — `reports/trt_benchmark.json`).
 
-| Variant | Hardware | Eval Split | Top-1 | Top-1 Delta | Size (MB) | p50 (ms) | p95 (ms) | Throughput (req/s) |
+| Variant | Hardware | Eval Split | Top-1 | Top-1 Delta | Size (MB) | p50 (ms) | p95 (ms) | Throughput (img/s) |
 |---|---|---|---|---|---|---|---|---|
 | Baseline FP32 (PyTorch) | Intel i5-4590 (4C CPU) | `test` (3,669) | 0.9062 | — | 90.27 | 92.59 | 99.42 | 10.85 |
 | Baseline FP32 (ORT) | Intel i5-4590 (4C CPU) | `test` (3,669) | 0.9062 | — | 89.89 | 33.68 | 36.18 | 30.98 |
 | Structured Pruning (30% L2 `Conv2d`) | Intel i5-4590 (4C CPU) | `test` (3,669) | 0.0237 | -0.8825 | 90.27 | 77.85 | 83.64 | 12.62 |
 | INT8 Static PTQ (`model_int8.onnx`, 128 `val` imgs) | Intel i5-4590 (4C CPU) | `test` (3,669) | 0.3565 | -0.5497 | 22.98 | 24.11 | 25.68 | 41.07 |
+| TensorRT FP16 (`batch=1`, `execute_async_v3`) | NVIDIA Tesla T4 (GPU) | — | — | — | 45.27 | 2.039 | 3.888 | 408.19 |
+| TensorRT FP16 (`batch=8`, `execute_async_v3`) | NVIDIA Tesla T4 (GPU) | — | — | — | 45.27 | 4.396 | 4.508 | 1,822.96 |
 
 - **Honest observations (`reports/day11_cpu_optimization.json`):**
   - *Structured pruning:* One-shot 30% L2 channel zeroing across all `Conv2d` layers without post-pruning fine-tuning breaks BatchNorm running statistics and residual feature alignment, collapsing accuracy (`-0.8825`) while keeping dense tensor shapes (`90.27 MB`).

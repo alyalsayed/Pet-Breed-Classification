@@ -1,0 +1,41 @@
+{
+  "hardware": {
+    "gpu": "Tesla T4, 15360 MiB",
+    "platform": "Linux-6.6.159+-x86_64-with-glibc2.39"
+  },
+  "software": {
+    "python": "3.13.16",
+    "tensorrt": "11.5.0.63"
+  },
+  "engine": {
+    "tensorrt_version": "11.5.0.63",
+    "fp16_enabled": true,
+    "plan_path": "serving/triton/model_repository/pet_breed_trt/1/model.plan",
+    "plan_size_mb": 45.27,
+    "dynamic_batch": {
+      "min": 1,
+      "opt": 8,
+      "max": 16
+    }
+  },
+  "gpu_benchmark": {
+    "batch_1": {
+      "p50_ms": 2.039,
+      "p95_ms": 3.888,
+      "p99_ms": 3.911,
+      "mean_ms": 2.45,
+      "throughput_img_per_sec": 408.19
+    },
+    "batch_8": {
+      "p50_ms": 4.396,
+      "p95_ms": 4.508,
+      "p99_ms": 4.568,
+      "mean_ms": 4.388,
+      "throughput_img_per_sec": 1822.96
+    }
+  },
+  "triton_benchmark": {
+    "status": "skipped",
+    "reason": "tritonserver executable not found in PATH; skipping Triton + Locust benchmark."
+  }
+}
