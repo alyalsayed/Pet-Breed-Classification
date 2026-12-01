@@ -104,8 +104,8 @@ Executed headless (`4` users, spawn rate `2/s`, `25s` duration) against `uvicorn
 | Baseline FP32 (ORT) | Intel i5-4590 (4C CPU) | `test` (3,669) | 0.9062 | — | 89.89 | 33.68 | 36.18 | 30.98 |
 | Structured Pruning (30% L2 `Conv2d`) | Intel i5-4590 (4C CPU) | `test` (3,669) | 0.0237 | -0.8825 | 90.27 | 77.85 | 83.64 | 12.62 |
 | INT8 Static PTQ (`model_int8.onnx`, 128 `val` imgs) | Intel i5-4590 (4C CPU) | `test` (3,669) | 0.3565 | -0.5497 | 22.98 | 24.11 | 25.68 | 41.07 |
-| TensorRT FP16 (`batch=1`, `execute_async_v3`) | NVIDIA Tesla T4 (GPU) | — | — | — | 45.27 | 2.039 | 3.888 | 408.19 |
-| TensorRT FP16 (`batch=8`, `execute_async_v3`) | NVIDIA Tesla T4 (GPU) | — | — | — | 45.27 | 4.396 | 4.508 | 1,822.96 |
+| TensorRT FP16 (`batch=1`, `execute_async_v3`) | NVIDIA Tesla T4 (GPU) | `test` (3,669) | 0.9060 | -0.0002 | 45.27 | 2.039 | 3.888 | 408.19 |
+| TensorRT FP16 (`batch=8`, `execute_async_v3`) | NVIDIA Tesla T4 (GPU) | `test` (3,669) | 0.9060 | -0.0002 | 45.27 | 4.396 | 4.508 | 1,822.96 |
 
 - **Honest observations (`reports/day11_cpu_optimization.json`):**
   - *Structured pruning:* One-shot 30% L2 channel zeroing across all `Conv2d` layers without post-pruning fine-tuning breaks BatchNorm running statistics and residual feature alignment, collapsing accuracy (`-0.8825`) while keeping dense tensor shapes (`90.27 MB`).

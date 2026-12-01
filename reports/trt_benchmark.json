@@ -34,6 +34,15 @@
       "throughput_img_per_sec": 1822.96
     }
   },
+  "accuracy_eval": {
+    "eval_split": "test",
+    "num_images": 3669,
+    "correct": 3324,
+    "batch_size": 8,
+    "baseline_fp32_top1": 0.9062,
+    "trt_fp16_top1": 0.906,
+    "top1_delta": -0.0002
+  },
   "triton_benchmark": {
     "status": "skipped",
     "reason": "tritonserver executable not found in PATH; skipping Triton + Locust benchmark."
