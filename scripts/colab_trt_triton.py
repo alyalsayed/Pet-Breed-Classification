@@ -153,21 +153,19 @@ def build_trt_engine(
     }
 
 
-def benchmark_trt_engine(
+def _load_trt_context(
     plan_path: Path,
     input_name: str = "input",
     output_name: str = "logits",
-    batch_sizes: tuple[int, ...] = (1, 8),
-    num_warmup: int = 20,
-    num_runs: int = 100,
-) -> dict[str, Any]:
-    """Benchmark the serialized TensorRT engine directly on CUDA using execute_async_v3."""
-    import numpy as np
+) -> tuple[Any, Any, Any, Any, Any, Any]:
+    """Deserialize a TensorRT plan and create an execution context + CUDA stream."""
     import tensorrt as trt
     import torch
 
+    if not plan_path.exists() or plan_path.stat().st_size == 0:
+        raise FileNotFoundError(f"TensorRT engine not found or empty: {plan_path}")
     if not torch.cuda.is_available():
-        raise RuntimeError("torch.cuda.is_available() is False; cannot benchmark TensorRT engine.")
+        raise RuntimeError("torch.cuda.is_available() is False; CUDA GPU required.")
 
     logger = trt.Logger(trt.Logger.WARNING)
     runtime = trt.Runtime(logger)
@@ -185,6 +183,24 @@ def benchmark_trt_engine(
     }
     in_dtype = dtype_map.get(engine.get_tensor_dtype(input_name), torch.float32)
     out_dtype = dtype_map.get(engine.get_tensor_dtype(output_name), torch.float32)
+    return engine, context, device, stream, in_dtype, out_dtype
+
+
+def benchmark_trt_engine(
+    plan_path: Path,
+    input_name: str = "input",
+    output_name: str = "logits",
+    batch_sizes: tuple[int, ...] = (1, 8),
+    num_warmup: int = 20,
+    num_runs: int = 100,
+) -> dict[str, Any]:
+    """Benchmark the serialized TensorRT engine directly on CUDA using execute_async_v3."""
+    import numpy as np
+    import torch
+
+    _, context, device, stream, in_dtype, out_dtype = _load_trt_context(
+        plan_path, input_name=input_name, output_name=output_name
+    )
 
     results: dict[str, Any] = {}
     for bs in batch_sizes:
@@ -219,6 +235,81 @@ def benchmark_trt_engine(
             "throughput_img_per_sec": round((bs * 1000.0) / mean_ms, 2) if mean_ms > 0 else 0.0,
         }
     return results
+
+
+def evaluate_trt_top1(
+    plan_path: Path,
+    eval_split: str = "test",
+    batch_size: int = 8,
+    baseline_top1: float = 0.9062,
+    input_name: str = "input",
+    output_name: str = "logits",
+    max_eval_images: int | None = None,
+) -> dict[str, Any]:
+    """Evaluate TensorRT engine Top-1 accuracy on ``eval_split`` using execute_async_v3."""
+    import torch
+
+    from pet_breed_classification.data import transforms as features
+    from pet_breed_classification.data.manifest import load_split_records
+
+    records = load_split_records(eval_split)
+    if max_eval_images is not None:
+        records = records[:max_eval_images]
+    if not records:
+        raise ValueError(f"No records found for split '{eval_split}'.")
+
+    first_img = Path(records[0]["path"])
+    if not first_img.exists():
+        raise FileNotFoundError(
+            f"Dataset image not found at '{first_img}'. "
+            "Ensure Oxford-IIIT Pet is present under data/raw/oxford-iiit-pet/."
+        )
+
+    _, context, device, stream, in_dtype, out_dtype = _load_trt_context(
+        plan_path, input_name=input_name, output_name=output_name
+    )
+    eval_tf = features.get_eval_transform()
+
+    correct = 0
+    total = 0
+    for start in range(0, len(records), batch_size):
+        chunk = records[start : start + batch_size]
+        in_tensor = (
+            torch.stack([eval_tf(features.load_image(Path(r["path"]))) for r in chunk])
+            .to(device=device, dtype=in_dtype)
+            .contiguous()
+        )
+        context.set_input_shape(input_name, tuple(in_tensor.shape))
+        output_shape = tuple(context.get_tensor_shape(output_name))
+        out_tensor = torch.empty(output_shape, dtype=out_dtype, device=device)
+
+        context.set_tensor_address(input_name, in_tensor.data_ptr())
+        context.set_tensor_address(output_name, out_tensor.data_ptr())
+
+        if not context.execute_async_v3(stream_handle=stream.cuda_stream):
+            raise RuntimeError("TensorRT execute_async_v3 returned False during evaluation.")
+        stream.synchronize()
+
+        preds = out_tensor.argmax(dim=1).cpu()
+        targets = torch.tensor([int(r["class_index"]) for r in chunk], dtype=torch.long)
+        correct += int((preds == targets).sum().item())
+        total += len(chunk)
+
+    trt_top1 = correct / max(total, 1)
+    top1_delta = trt_top1 - baseline_top1
+    print(
+        f"TensorRT {eval_split} Top-1: {trt_top1:.4f} ({correct}/{total}) | "
+        f"Delta vs FP32 ({baseline_top1:.4f}): {top1_delta:+.4f}"
+    )
+    return {
+        "eval_split": eval_split,
+        "num_images": total,
+        "correct": correct,
+        "batch_size": batch_size,
+        "baseline_fp32_top1": round(baseline_top1, 4),
+        "trt_fp16_top1": round(trt_top1, 4),
+        "top1_delta": round(top1_delta, 4),
+    }
 
 
 def run_triton_and_locust(
@@ -313,24 +404,56 @@ def main() -> int:
     )
     parser.add_argument("--locust-html", type=Path, default=Path("reports/locust_trt.html"))
     parser.add_argument("--bench-json", type=Path, default=Path("reports/trt_benchmark.json"))
-    parser.add_argument("--skip-triton", action="store_true", help="Build TensorRT engine only")
+    parser.add_argument("--eval-split", default="test", choices=("val", "test"))
+    parser.add_argument("--eval-batch-size", type=int, default=8)
+    parser.add_argument("--baseline-top1", type=float, default=0.9062)
+    parser.add_argument("--skip-build", action="store_true", help="Reuse existing model.plan")
+    parser.add_argument("--skip-eval", action="store_true", help="Skip Top-1 accuracy evaluation")
+    parser.add_argument("--skip-triton", action="store_true", help="Skip Triton + Locust benchmark")
     args = parser.parse_args()
 
     gpu_info = verify_gpu_available()
     plan_path = args.model_repo / "pet_breed_trt" / "1" / "model.plan"
-    engine_meta = build_trt_engine(args.onnx_path, plan_path)
-    gpu_bench = benchmark_trt_engine(plan_path)
+
+    existing: dict[str, Any] = {}
+    if args.bench_json.exists():
+        try:
+            existing = json.loads(args.bench_json.read_text())
+        except Exception:
+            existing = {}
+
+    if args.skip_build and plan_path.exists():
+        engine_meta = existing.get("engine") or {
+            "plan_path": str(plan_path),
+            "plan_size_mb": round(plan_path.stat().st_size / (1024 * 1024), 2),
+        }
+        gpu_bench = existing.get("gpu_benchmark") or benchmark_trt_engine(plan_path)
+    else:
+        engine_meta = build_trt_engine(args.onnx_path, plan_path)
+        gpu_bench = benchmark_trt_engine(plan_path)
+
+    if args.skip_eval:
+        accuracy_eval = existing.get("accuracy_eval", {"status": "skipped"})
+    else:
+        accuracy_eval = evaluate_trt_top1(
+            plan_path,
+            eval_split=args.eval_split,
+            batch_size=args.eval_batch_size,
+            baseline_top1=args.baseline_top1,
+        )
 
     if args.skip_triton:
         triton_meta = {"status": "skipped", "reason": "--skip-triton flag provided"}
     else:
         triton_meta = run_triton_and_locust(args.model_repo, args.locust_html)
 
+    trt_ver = engine_meta.get("tensorrt_version") or existing.get("software", {}).get("tensorrt")
     report = {
         "hardware": {"gpu": gpu_info, "platform": platform.platform()},
-        "software": {"python": platform.python_version(), "tensorrt": engine_meta["tensorrt_version"]},
+        "software": {"python": platform.python_version(), "tensorrt": trt_ver},
         "engine": engine_meta,
         "gpu_benchmark": gpu_bench,
+        "accuracy_eval": accuracy_eval,
         "triton_benchmark": triton_meta,
     }
     args.bench_json.parent.mkdir(parents=True, exist_ok=True)
