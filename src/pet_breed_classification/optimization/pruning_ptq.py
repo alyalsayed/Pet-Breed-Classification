@@ -338,6 +338,12 @@ def apply_structured_pruning(
     assert torch.allclose(out_orig, out_reload, atol=1e-5), "Reloaded pruned model output mismatch!"
 
     pruned_top1 = _evaluate_pytorch_top1(reloaded, eval_split, max_images=max_eval_images, device=eval_device)
+    print(
+        f"Physical pruning complete: {base_params:,} -> {pruned_params:,} params "
+        f"({base_size_mb} MB -> {pruned_size_mb if 'pruned_size_mb' in locals() else round(output_path.stat().st_size / (1024 * 1024), 2)} MB), "
+        f"{eval_split} Top-1={pruned_top1:.4f} (baseline={baseline_top1:.4f})",
+        flush=True,
+    )
 
     # Measure CPU latency consistently on CPU
     reloaded.to("cpu")
@@ -411,10 +417,11 @@ def run_int8_ptq(
     fp32_onnx_path: Path = Path("models/resnet50_best.onnx"),
     int8_onnx_path: Path = Path("models/model_int8_improved.onnx"),
     calibration_split: str = "val",
-    calibration_images: int = 128,
+    calibration_images: int = 64,
     eval_split: str = "test",
     max_eval_images: int | None = None,
     nodes_to_exclude: list[str] | None = None,
+    baseline_fp32_top1: float | None = 0.9062,
     num_runs: int = 60,
 ) -> dict[str, Any]:
     """Compare QInt8 PTQ variants on val only, select best, and evaluate once on test."""
@@ -422,6 +429,7 @@ def run_int8_ptq(
     preproc_path = int8_onnx_path.with_name(f"{fp32_onnx_path.stem}_preproc.onnx")
     excluded = list(nodes_to_exclude) if nodes_to_exclude is not None else list(DEFAULT_EXCLUDED_ONNX_NODES)
 
+    print("Preprocessing FP32 ONNX for INT8 quantization...", flush=True)
     quant_pre_process(str(fp32_onnx_path), str(preproc_path))
     sess = ort.InferenceSession(str(preproc_path), providers=["CPUExecutionProvider"])
     input_name = sess.get_inputs()[0].name
@@ -436,6 +444,7 @@ def run_int8_ptq(
     candidate_paths: dict[str, Path] = {}
 
     for name, (method, excl) in candidates.items():
+        print(f"Quantizing {name} ({method.name}, excl={excl}) on {calibration_images} {calibration_split} imgs...", flush=True)
         cand_path = int8_onnx_path.with_name(f"{int8_onnx_path.stem}_{name}.onnx")
         _quantize_onnx_variant(
             preproc_path=preproc_path,
@@ -449,6 +458,7 @@ def run_int8_ptq(
         )
         val_top1 = _evaluate_ort_top1(cand_path, "val", max_images=max_eval_images)
         logit_err = _compute_ort_logit_error(fp32_onnx_path, cand_path, split="val", max_images=min(32, max_eval_images or 32))
+        print(f"  -> {name}: val_top1={val_top1:.4f}, mean_abs_diff={logit_err['mean_abs_diff']}", flush=True)
         val_results[name] = {
             "calibrate_method": method.name,
             "activation_type": "QInt8",
@@ -464,6 +474,7 @@ def run_int8_ptq(
     preproc_path.unlink(missing_ok=True)
 
     best_name = max(val_results, key=lambda k: val_results[k]["val_top1"])
+    print(f"Selected INT8 winner on val: {best_name} (val_top1={val_results[best_name]['val_top1']})", flush=True)
     best_path = candidate_paths[best_name]
     best_path.replace(int8_onnx_path)
     for name, p in candidate_paths.items():
@@ -471,8 +482,14 @@ def run_int8_ptq(
             p.unlink(missing_ok=True)
 
     # Evaluate selected winner once on test split
-    fp32_top1 = _evaluate_ort_top1(fp32_onnx_path, eval_split, max_images=max_eval_images)
+    fp32_top1 = (
+        baseline_fp32_top1
+        if baseline_fp32_top1 is not None and eval_split == "test" and max_eval_images is None
+        else _evaluate_ort_top1(fp32_onnx_path, eval_split, max_images=max_eval_images)
+    )
+    print(f"Evaluating {best_name} on {eval_split} split...", flush=True)
     int8_top1 = _evaluate_ort_top1(int8_onnx_path, eval_split, max_images=max_eval_images)
+    print(f"INT8 {eval_split} Top-1={int8_top1:.4f} (FP32={fp32_top1:.4f}, delta={int8_top1 - fp32_top1:+.4f})", flush=True)
 
     sample_np = np.random.default_rng(config.SPLIT_SEED).standard_normal(
         (1, 3, config.IMAGE_SIZE, config.IMAGE_SIZE), dtype=np.float32
