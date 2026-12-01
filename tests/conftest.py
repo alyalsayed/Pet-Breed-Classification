@@ -30,7 +30,7 @@ class _DeterministicMockClassifier(nn.Module):
         batch_size = x.shape[0]
         base = torch.linspace(-1.0, 2.0, steps=self.num_classes, device=x.device, dtype=x.dtype)
         # Deterministic shift from input mean so different images stay valid and reproducible
-        offset = x.mean(dim=(1, 2, 3), keepdim=True) * 0.05
+        offset = x.mean(dim=(1, 2, 3)).unsqueeze(1) * 0.05
         return base.unsqueeze(0).expand(batch_size, -1) + offset
 
 

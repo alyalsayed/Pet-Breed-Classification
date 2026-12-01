@@ -24,14 +24,17 @@ def test_trt_script_validates_missing_onnx_and_skips_missing_triton(tmp_path: Pa
 
 def test_evaluate_trt_top1_handles_dynamic_and_incomplete_batches(monkeypatch, tmp_path: Path):
     import torch
+    from PIL import Image
 
     import scripts.colab_trt_triton as trt_mod
 
     plan_path = tmp_path / "model.plan"
     plan_path.write_bytes(b"fake-plan")
 
-    # 10 images with batch_size=4 -> batches of 4, 4, and 2 (incomplete final batch)
-    fake_records = load_split_records("val")[:10]
+    # Use synthetic image in tmp_path so CI never depends on data/raw/oxford-iiit-pet/
+    fake_img = tmp_path / "synthetic.jpg"
+    Image.new("RGB", (256, 256), color=(120, 90, 60)).save(fake_img)
+    fake_records = [{"path": str(fake_img), "class_index": i % 37} for i in range(10)]
     seen_shapes: list[tuple[int, ...]] = []
 
     class FakeStream:
