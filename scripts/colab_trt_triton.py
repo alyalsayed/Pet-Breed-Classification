@@ -76,11 +76,20 @@ def build_trt_engine(
     config.set_memory_pool_limit(trt.MemoryPoolType.WORKSPACE, workspace_bytes)
 
     fp16_supported = bool(getattr(builder, "platform_has_fast_fp16", False))
+    if not fp16_supported:
+        try:
+            import torch
+
+            if torch.cuda.is_available() and torch.cuda.get_device_capability(0)[0] >= 7:
+                fp16_supported = True
+        except Exception:
+            pass
+
     if fp16_supported:
         config.set_flag(trt.BuilderFlag.FP16)
-        print("FP16 precision enabled (platform_has_fast_fp16=True).")
+        print("FP16 precision enabled.")
     else:
-        print("Warning: FP16 fast math not reported by platform; building FP32 engine.")
+        print("Warning: FP16 fast math not supported on this device; building FP32 engine.")
 
     profile = builder.create_optimization_profile()
     profile.set_shape(
@@ -115,6 +124,67 @@ def build_trt_engine(
         "plan_size_mb": plan_size_mb,
         "dynamic_batch": {"min": min_batch, "opt": opt_batch, "max": max_batch},
     }
+
+
+def benchmark_trt_engine(
+    plan_path: Path,
+    input_name: str = "input",
+    output_name: str = "logits",
+    batch_sizes: tuple[int, ...] = (1, 8),
+    num_warmup: int = 20,
+    num_runs: int = 100,
+) -> dict[str, Any]:
+    """Benchmark the serialized TensorRT engine directly on CUDA using execute_async_v3."""
+    import numpy as np
+    import tensorrt as trt
+    import torch
+
+    if not torch.cuda.is_available():
+        raise RuntimeError("torch.cuda.is_available() is False; cannot benchmark TensorRT engine.")
+
+    logger = trt.Logger(trt.Logger.WARNING)
+    runtime = trt.Runtime(logger)
+    engine = runtime.deserialize_cuda_engine(plan_path.read_bytes())
+    if engine is None:
+        raise RuntimeError(f"Failed to deserialize TensorRT engine from {plan_path}")
+
+    context = engine.create_execution_context()
+    device = torch.device("cuda:0")
+    stream = torch.cuda.Stream(device=device)
+
+    results: dict[str, Any] = {}
+    for bs in batch_sizes:
+        input_shape = (bs, 3, 224, 224)
+        context.set_input_shape(input_name, input_shape)
+        output_shape = tuple(context.get_tensor_shape(output_name))
+
+        in_tensor = torch.randn(input_shape, dtype=torch.float32, device=device)
+        out_tensor = torch.empty(output_shape, dtype=torch.float32, device=device)
+        context.set_tensor_address(input_name, in_tensor.data_ptr())
+        context.set_tensor_address(output_name, out_tensor.data_ptr())
+
+        for _ in range(num_warmup):
+            context.execute_async_v3(stream_handle=stream.cuda_stream)
+        stream.synchronize()
+
+        latencies_ms: list[float] = []
+        for _ in range(num_runs):
+            t0 = time.perf_counter()
+            if not context.execute_async_v3(stream_handle=stream.cuda_stream):
+                raise RuntimeError("TensorRT execute_async_v3 returned False.")
+            stream.synchronize()
+            latencies_ms.append((time.perf_counter() - t0) * 1000.0)
+
+        arr = np.asarray(latencies_ms, dtype=np.float64)
+        mean_ms = float(arr.mean())
+        results[f"batch_{bs}"] = {
+            "p50_ms": round(float(np.percentile(arr, 50)), 3),
+            "p95_ms": round(float(np.percentile(arr, 95)), 3),
+            "p99_ms": round(float(np.percentile(arr, 99)), 3),
+            "mean_ms": round(mean_ms, 3),
+            "throughput_img_per_sec": round((bs * 1000.0) / mean_ms, 2) if mean_ms > 0 else 0.0,
+        }
+    return results
 
 
 def run_triton_and_locust(
@@ -215,6 +285,7 @@ def main() -> int:
     gpu_info = verify_gpu_available()
     plan_path = args.model_repo / "pet_breed_trt" / "1" / "model.plan"
     engine_meta = build_trt_engine(args.onnx_path, plan_path)
+    gpu_bench = benchmark_trt_engine(plan_path)
 
     if args.skip_triton:
         triton_meta = {"status": "skipped", "reason": "--skip-triton flag provided"}
@@ -225,6 +296,7 @@ def main() -> int:
         "hardware": {"gpu": gpu_info, "platform": platform.platform()},
         "software": {"python": platform.python_version(), "tensorrt": engine_meta["tensorrt_version"]},
         "engine": engine_meta,
+        "gpu_benchmark": gpu_bench,
         "triton_benchmark": triton_meta,
     }
     args.bench_json.parent.mkdir(parents=True, exist_ok=True)
