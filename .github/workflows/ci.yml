@@ -6,10 +6,18 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: Lint & Test Suite
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
@@ -18,7 +26,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v5
         with:
-          version: "latest"
+          version: "0.13.9"
           enable-cache: true
           cache-dependency-glob: "uv.lock"
 
@@ -26,46 +34,134 @@ jobs:
         run: uv python install 3.12
 
       - name: Install dependencies
-        run: uv sync --frozen
+        run: uv sync --locked
 
-      - name: Lint codebase
-        run: uv run ruff check --select E9,F63,F7,F82,F841,W191,E711,E712,E721,E722,E401,E701,E702,E703,E741 src tests
+      - name: Lint & format check
+        run: |
+          uv run ruff check .
+          uv run ruff format --check src/pet_breed_classification/api/dependencies.py src/pet_breed_classification/evaluation/quality_gate.py tests/conftest.py tests/test_quality_gate.py
+
+      - name: Cache ONNX model
+        id: cache-onnx
+        uses: actions/cache@v4
+        with:
+          path: models/resnet50_best.onnx
+          key: resnet50-onnx-1TrNrWdl4v-xvfdpirXrbe0hpD5LbStPw-bde5ed67
+
+      - name: Download ONNX model
+        if: steps.cache-onnx.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p models
+          uv run gdown "https://drive.google.com/uc?id=1TrNrWdl4v-xvfdpirXrbe0hpD5LbStPw" -O models/resnet50_best.onnx
+
+      - name: Verify ONNX model SHA-256
+        run: |
+          echo "bde5ed67c978c8fb260f071970a4763a952b01705d978acb416cf2ca46fcb8ad  models/resnet50_best.onnx" | sha256sum -c -
 
       - name: Run unit & serving test suite
-        # Integration tests require DVC-tracked raw images and .gitignore'd 90MB model weights
-        run: uv run pytest -v -m "not integration"
+        # Integration tests require DVC-tracked raw images and .pt weights
+        run: uv run pytest -v -m "not integration" --cov=pet_breed_classification --cov-report=term-missing
 
-      - name: Top-1 accuracy quality gate
-        run: uv run quality-gate --min-top1 0.90
+      - name: Verify ONNX Runtime CPU inference & quality gate
+        run: uv run quality-gate --min-top1 0.90 --onnx-path models/resnet50_best.onnx
+
+      - name: Upload validated ONNX artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: validated-onnx-model
+          path: models/resnet50_best.onnx
+          if-no-files-found: error
+          retention-days: 1
 
   docker:
-    name: Build & Verify Docker Image
+    name: Build, Smoke Test & Push Docker Image
     needs: test
     runs-on: ubuntu-latest
-    env:
-      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Download validated ONNX artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: validated-onnx-model
+          path: models
+
+      - name: Verify ONNX artifact SHA-256
+        run: |
+          echo "bde5ed67c978c8fb260f071970a4763a952b01705d978acb416cf2ca46fcb8ad  models/resnet50_best.onnx" | sha256sum -c -
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Log in to Docker Hub (on main push when configured)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != ''
-        uses: docker/login-action@v3
+      - name: Generate Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          images: ${{ vars.DOCKERHUB_USERNAME || 'local' }}/pet-breed-classification-api
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=sha-,format=short
 
-      - name: Build and push Docker image
+      - name: Build Docker image for smoke test
         uses: docker/build-push-action@v6
         with:
           context: .
           file: ./Dockerfile
-          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != '' }}
-          tags: ${{ vars.DOCKER_IMAGE || (env.DOCKERHUB_USERNAME != '' && format('{0}/pet-breed-classification-api', env.DOCKERHUB_USERNAME) || 'pet-breed-classification-api') }}:latest
+          load: true
+          push: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Smoke test Docker container (/health and /predict)
+        run: |
+          IMAGE_TAG=$(echo "${{ steps.meta.outputs.tags }}" | head -n 1)
+          docker run -d --name api-smoke -p 8000:8000 "$IMAGE_TAG"
+          cleanup() {
+            docker rm -f api-smoke >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health; then
+              echo ""
+              break
+            fi
+            if [ "$i" -eq 30 ]; then
+              echo "ERROR: Container failed /health check within 60s"
+              docker logs api-smoke
+              exit 1
+            fi
+            sleep 2
+          done
+
+          python3 -c "from PIL import Image; Image.new('RGB', (224, 224), (120, 80, 40)).save('/tmp/smoke.jpg')"
+          RESP=$(curl -fsS -F "file=@/tmp/smoke.jpg" http://127.0.0.1:8000/predict) || {
+            echo "ERROR: /predict failed"
+            docker logs api-smoke
+            exit 1
+          }
+          echo "Smoke test /predict response: $RESP"
+          echo "$RESP" | grep -q '"breed"'
+
+      - name: Log in to Docker Hub
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Push Docker image
+        if: github.event_name == 'push'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha

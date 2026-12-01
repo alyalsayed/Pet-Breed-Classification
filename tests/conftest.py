@@ -28,7 +28,9 @@ class _DeterministicMockClassifier(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         batch_size = x.shape[0]
-        base = torch.linspace(-1.0, 2.0, steps=self.num_classes, device=x.device, dtype=x.dtype)
+        base = torch.linspace(
+            -1.0, 2.0, steps=self.num_classes, device=x.device, dtype=x.dtype
+        )
         # Deterministic shift from input mean so different images stay valid and reproducible
         offset = x.mean(dim=(1, 2, 3)).unsqueeze(1) * 0.05
         return base.unsqueeze(0).expand(batch_size, -1) + offset
@@ -46,7 +48,9 @@ def mock_serving_model_when_weights_missing() -> None:
     index_to_breed = load_index_to_breed()
     breed_to_species = load_breed_to_species()
     temperature, threshold = load_calibration_params(config.CHECKPOINT_DIR, "resnet50")
-    mock_model = _DeterministicMockClassifier(num_classes=len(index_to_breed) or config.NUM_CLASSES)
+    mock_model = _DeterministicMockClassifier(
+        num_classes=len(index_to_breed) or config.NUM_CLASSES
+    )
     mock_model.eval()
     transform = features.get_eval_transform()
 

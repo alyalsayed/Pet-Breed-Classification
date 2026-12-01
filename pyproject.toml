@@ -49,9 +49,18 @@ build-backend = "uv_build"
 dev = [
     "cryptography>=49.0.0",
     "dvc[gdrive]>=3.67.1",
+    "gdown>=5.2.0",
     "pyopenssl>=26.4.0",
     "pytest>=9.1.1",
+    "pytest-cov>=6.0.0",
     "ruff>=0.17.3",
+]
+
+[tool.ruff.lint]
+select = [
+    "E9", "F63", "F7", "F82", "F841", "W191",
+    "E711", "E712", "E721", "E722", "E401",
+    "E701", "E702", "E703", "E741",
 ]
 
 [tool.pytest.ini_options]

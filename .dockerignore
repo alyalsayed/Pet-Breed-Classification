@@ -30,7 +30,10 @@ data/processed/splits
 data/processed/corrupted
 data/processed/manifest.json
 data/processed/corrupted_manifest.json
-models
+models/*
+!models/resnet50_best.onnx
+!models/resnet50_best_calibration.json
+!models/resnet50_best_transform.json
 mlruns
 reports
 tests
@@ -50,7 +53,6 @@ plan.md
 bentofile.yaml
 *.pt
 *.pth
-*.onnx
 *.plan
 .env
 .env.*

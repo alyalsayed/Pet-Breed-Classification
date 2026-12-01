@@ -44,6 +44,7 @@ COPY --from=builder --chown=appuser:appuser /app/.venv /app/.venv
 COPY --chown=appuser:appuser pyproject.toml README.md LICENSE ./
 COPY --chown=appuser:appuser src/ ./src/
 COPY --chown=appuser:appuser data/processed/label_map.json ./data/processed/label_map.json
+COPY --chown=appuser:appuser models/resnet50_best.onnx models/resnet50_best_calibration.json models/resnet50_best_transform.json ./models/
 
 # Switch to non-root user
 USER appuser
