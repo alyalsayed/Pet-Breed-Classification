@@ -43,7 +43,7 @@ jobs:
 
       - name: Cache ONNX model
         id: cache-onnx
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: models/resnet50_best.onnx
           key: resnet50-onnx-1TrNrWdl4v-xvfdpirXrbe0hpD5LbStPw-bde5ed67
