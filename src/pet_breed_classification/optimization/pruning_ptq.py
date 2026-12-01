@@ -338,12 +338,6 @@ def apply_structured_pruning(
     assert torch.allclose(out_orig, out_reload, atol=1e-5), "Reloaded pruned model output mismatch!"
 
     pruned_top1 = _evaluate_pytorch_top1(reloaded, eval_split, max_images=max_eval_images, device=eval_device)
-    print(
-        f"Physical pruning complete: {base_params:,} -> {pruned_params:,} params "
-        f"({base_size_mb} MB -> {pruned_size_mb if 'pruned_size_mb' in locals() else round(output_path.stat().st_size / (1024 * 1024), 2)} MB), "
-        f"{eval_split} Top-1={pruned_top1:.4f} (baseline={baseline_top1:.4f})",
-        flush=True,
-    )
 
     # Measure CPU latency consistently on CPU
     reloaded.to("cpu")
@@ -359,6 +353,12 @@ def apply_structured_pruning(
 
     base_size_mb = round(Path(artifacts.weights_path).stat().st_size / (1024 * 1024), 2)
     pruned_size_mb = round(output_path.stat().st_size / (1024 * 1024), 2)
+    print(
+        f"Physical pruning complete: {base_params:,} -> {pruned_params:,} params "
+        f"({base_size_mb} MB -> {pruned_size_mb} MB), "
+        f"{eval_split} Top-1={pruned_top1:.4f} (baseline={baseline_top1:.4f})",
+        flush=True,
+    )
 
     return {
         "technique": "physical_structured_pruning_l2_bottleneck",
