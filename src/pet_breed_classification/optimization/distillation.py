@@ -24,6 +24,7 @@ from pet_breed_classification.optimization.pruning_ptq import (
     _evaluate_ort_top1,
     _evaluate_pytorch_top1,
 )
+from pet_breed_classification.optimization.qat import build_train_loader
 from pet_breed_classification.registry.resolver import resolve_model_artifacts
 
 
@@ -98,9 +99,10 @@ def run_distillation(
     output_json: Path = Path("reports/day12_distillation.json"),
 ) -> dict[str, Any]:
     """Distill frozen ResNet-50 teacher into MobileNetV3-Small student for 20 epochs."""
+    print(f"[KD] Resolving teacher weights for {teacher_backbone}...", flush=True)
     artifacts = resolve_model_artifacts(backbone_name=teacher_backbone)
     device = get_device()
-    eval_tf = features.get_eval_transform()
+    print(f"[KD] Loaded {artifacts.weights_path} | device={device}", flush=True)
 
     teacher = build_model(teacher_backbone, pretrained=False)
     teacher.load_state_dict(
@@ -112,13 +114,14 @@ def run_distillation(
 
     student = build_model(student_backbone, pretrained=True).to(device)
     train_records = load_split_records("train")
+    train_loader = build_train_loader(train_records, batch_size, device)
+    total_steps = len(train_loader)
 
     optimizer = torch.optim.AdamW(student.parameters(), lr=lr, weight_decay=1e-4)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
         optimizer, T_max=max(1, epochs)
     )
 
-    rng = np.random.default_rng(config.SPLIT_SEED)
     best_val_top1 = -1.0
     output_ckpt.parent.mkdir(parents=True, exist_ok=True)
     epoch_history: list[dict[str, float]] = []
@@ -127,16 +130,9 @@ def run_distillation(
         student.train()
         running_total = 0.0
         steps = 0
-        indices = rng.permutation(len(train_records))
-        for start in range(0, len(indices), batch_size):
-            batch_idx = indices[start : start + batch_size]
-            chunk = [train_records[int(j)] for j in batch_idx]
-            x = torch.stack(
-                [eval_tf(features.load_image(Path(r["path"]))) for r in chunk]
-            ).to(device)
-            y = torch.tensor(
-                [int(r["class_index"]) for r in chunk], dtype=torch.long, device=device
-            )
+        for x, y in train_loader:
+            x = x.to(device, non_blocking=True)
+            y = y.to(device, non_blocking=True)
 
             with torch.no_grad():
                 t_logits = teacher(x)
@@ -150,6 +146,11 @@ def run_distillation(
             optimizer.step()
             running_total += float(loss.item())
             steps += 1
+            if steps % 25 == 0 or steps == total_steps:
+                print(
+                    f"[KD] Epoch {epoch + 1}/{epochs} | step {steps}/{total_steps} | loss={running_total / steps:.4f}",
+                    flush=True,
+                )
 
         scheduler.step()
         val_top1 = _evaluate_pytorch_top1(student, "val", device=device)
@@ -161,7 +162,8 @@ def run_distillation(
             }
         )
         print(
-            f"[KD] Epoch {epoch + 1}/{epochs} | loss={running_total / max(1, steps):.4f} | val_top1={val_top1:.4f}"
+            f"[KD] Epoch {epoch + 1}/{epochs} | loss={running_total / max(1, steps):.4f} | val_top1={val_top1:.4f}",
+            flush=True,
         )
 
         if val_top1 > best_val_top1:

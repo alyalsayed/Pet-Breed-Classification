@@ -135,6 +135,39 @@ def _copy_to_drive(paths: list[Path], drive_dir: Path | None) -> None:
             shutil.copy2(src, drive_dir / src.name)
 
 
+class _SplitRecordDataset(torch.utils.data.Dataset):
+    """Lightweight map-style dataset for parallel DataLoader prefetching."""
+
+    def __init__(self, records: list[dict[str, Any]], transform: Any) -> None:
+        self.records = records
+        self.transform = transform
+
+    def __len__(self) -> int:
+        return len(self.records)
+
+    def __getitem__(self, idx: int) -> tuple[torch.Tensor, int]:
+        rec = self.records[idx]
+        img = features.load_image(Path(rec["path"]))
+        return self.transform(img), int(rec["class_index"])
+
+
+def build_train_loader(
+    records: list[dict[str, Any]],
+    batch_size: int,
+    device: torch.device,
+) -> torch.utils.data.DataLoader:
+    """Create a shuffled DataLoader using deterministic seed and worker prefetch on CUDA."""
+    gen = torch.Generator().manual_seed(config.SPLIT_SEED)
+    return torch.utils.data.DataLoader(
+        _SplitRecordDataset(records, features.get_eval_transform()),
+        batch_size=batch_size,
+        shuffle=True,
+        generator=gen,
+        num_workers=2 if device.type == "cuda" else 0,
+        pin_memory=device.type == "cuda",
+    )
+
+
 def run_qat(
     backbone_name: str = "resnet50",
     epochs: int = 4,
@@ -151,24 +184,28 @@ def run_qat(
     output_json: Path = Path("reports/day12_qat.json"),
 ) -> dict[str, Any]:
     """Train FX QAT on train split, select best checkpoint on val, export QDQ ONNX, and evaluate test."""
+    print(f"[QAT] Resolving weights for {backbone_name}...", flush=True)
     artifacts = resolve_model_artifacts(backbone_name=backbone_name)
     device = get_device()
-    eval_tf = features.get_eval_transform()
+    print(f"[QAT] Loaded {artifacts.weights_path} | device={device}", flush=True)
 
     base_model = build_model(backbone_name, pretrained=False)
     base_model.load_state_dict(
         torch.load(artifacts.weights_path, map_location="cpu", weights_only=True)
     )
+    print("[QAT] Preparing FX QAT graph...", flush=True)
     qat_model = prepare_qat_model(base_model).to(device)
+    print("[QAT] FX QAT graph ready. Starting training...", flush=True)
 
     train_records = load_split_records("train")
+    train_loader = build_train_loader(train_records, batch_size, device)
+    total_steps = len(train_loader)
     optimizer = torch.optim.AdamW(qat_model.parameters(), lr=lr, weight_decay=1e-4)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
         optimizer, T_max=max(1, epochs)
     )
     criterion = nn.CrossEntropyLoss()
 
-    rng = np.random.default_rng(config.SPLIT_SEED)
     best_val_top1 = -1.0
     output_ckpt.parent.mkdir(parents=True, exist_ok=True)
     epoch_history: list[dict[str, float]] = []
@@ -177,22 +214,20 @@ def run_qat(
         qat_model.train()
         running_loss = 0.0
         steps = 0
-        indices = rng.permutation(len(train_records))
-        for start in range(0, len(indices), batch_size):
-            batch_idx = indices[start : start + batch_size]
-            chunk = [train_records[int(j)] for j in batch_idx]
-            x = torch.stack(
-                [eval_tf(features.load_image(Path(r["path"]))) for r in chunk]
-            ).to(device)
-            y = torch.tensor(
-                [int(r["class_index"]) for r in chunk], dtype=torch.long, device=device
-            )
+        for x, y in train_loader:
+            x = x.to(device, non_blocking=True)
+            y = y.to(device, non_blocking=True)
             optimizer.zero_grad()
             loss = criterion(qat_model(x), y)
             loss.backward()
             optimizer.step()
             running_loss += float(loss.item())
             steps += 1
+            if steps % 25 == 0 or steps == total_steps:
+                print(
+                    f"[QAT] Epoch {epoch + 1}/{epochs} | step {steps}/{total_steps} | loss={running_loss / steps:.4f}",
+                    flush=True,
+                )
 
         scheduler.step()
         val_top1 = _evaluate_pytorch_top1(qat_model, "val", device=device)
@@ -204,7 +239,8 @@ def run_qat(
             }
         )
         print(
-            f"[QAT] Epoch {epoch + 1}/{epochs} | loss={running_loss / max(1, steps):.4f} | val_top1={val_top1:.4f}"
+            f"[QAT] Epoch {epoch + 1}/{epochs} | loss={running_loss / max(1, steps):.4f} | val_top1={val_top1:.4f}",
+            flush=True,
         )
 
         if val_top1 > best_val_top1:
