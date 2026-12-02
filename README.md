@@ -41,8 +41,8 @@ flowchart LR
     G --> H["Physical Pruning\n& Symmetric INT8 PTQ"]
 ```
 
-* **Implemented (Phases A–C & Phase D Days 10–11):** Data foundation, modeling & calibration, MLflow registry & local cache resolver, FastAPI + BentoML + Docker Compose serving, CI quality gate, Locust baseline load test, ONNX/OpenVINO CPU paths, physical bottleneck pruning, symmetric INT8 PTQ, and TensorRT 11.5 FP16 engine/benchmarking.
-* **Pending (Phase D Day 12 & Phases E–F):** NVIDIA Triton live serving + `locust_trt.html`, QAT, knowledge distillation, drift detectors, Prometheus/Grafana, Airflow retraining DAG, nginx canary rollout, and final submission report.
+* **Implemented (Phases A–D):** Data foundation, modeling & calibration, MLflow registry & local cache resolver, FastAPI + BentoML + Docker Compose serving, CI quality gate, Locust baseline load test, ONNX/OpenVINO CPU paths, physical bottleneck pruning, symmetric INT8 PTQ, FX QAT (QDQ ONNX), ResNet-50 → MobileNetV3-Small distillation, unified benchmark (`reports/day12_benchmark.json`), and TensorRT 11.5 FP16 engine/benchmarking.
+* **Pending (Phases E–F & Triton):** NVIDIA Triton live serving + `locust_trt.html`, drift detectors, Prometheus/Grafana, Airflow retraining DAG, nginx canary rollout, and final submission report.
 
 ---
 
@@ -105,6 +105,8 @@ Executed headless (`4` users, spawn rate `2/s`, `25s`) against `uvicorn` on **In
 | **Physical Pruning** *(25% bottleneck + BN + 3ep FT)* | Colab x86_64 (2 vCPU) | `test` (3,669) | **0.8942** | -0.0120 | **62.45** | 102.62 | 119.33 | 9.62 img/s |
 | INT8 PTQ *(initial failed: `QUInt8` + `MinMax`, all ops)* | Intel i5-4590 (4C CPU) | `test` (3,669) | 0.3565 | -0.5497 | 22.98 | 24.11 | 25.68 | 41.07 img/s |
 | **INT8 PTQ** *(symmetric `QInt8` + `Percentile`, excl. stem/head)* | Colab x86_64 (2 vCPU) | `test` (3,669) | **0.9041** | -0.0021 | **23.22** | 87.21 | 125.06 | 10.24 img/s |
+| **INT8 QAT** *(FX QDQ ONNX, 4ep T4 FT)* | Intel i5-4590 (4C CPU) | `test` (3,669) | **0.9226** | **+0.0164** | 90.60 | 90.28 | 168.49 | 10.00 img/s |
+| **Distilled MobileNetV3-Small** *(20ep KD, `val=0.8984`)* | Intel i5-4590 (4C CPU) | `test` (3,669) | 0.8493 | -0.0569 | **5.94** | **1.47** | **4.69** | **533.42 img/s** |
 | **TensorRT 11.5 FP16** (`batch=1`, `execute_async_v3`) | NVIDIA Tesla T4 (GPU) | `test` (3,669) | **0.9060** | -0.0002 | **45.27** | 2.039 | 3.888 | 408.19 img/s |
 | **TensorRT 11.5 FP16** (`batch=8`, `execute_async_v3`) | NVIDIA Tesla T4 (GPU) | `test` (3,669) | **0.9060** | -0.0002 | **45.27** | 4.396 | 4.508 | 1,822.96 img/s |
 
@@ -246,6 +248,5 @@ uv run cpu-benchmark --num-images 200 --num-runs 60
   * *NVIDIA Triton (`tritonserver`):* Config (`serving/triton/model_repository/pet_breed_trt/config.pbtxt`) and `tests/locustfile_triton.py` are ready, but `tritonserver` is unavailable in Google Colab (no nested Docker), so live Triton serving and `reports/locust_trt.html` remain pending.
   * *DVC Lock Paths:* `dvc.lock` still records pre-refactor module paths (`src/pet_breed_classification/data.py`, etc.). Safe fix on Linux/WSL: `dvc commit --force` to refresh dependency hashes against existing outputs without re-downloading data.
 * **Prioritized Next Development Plan:**
-  1. **Phase D — Day 12 (QAT + Knowledge Distillation + Benchmark Table):** Implement QAT (compare vs `0.9041` PTQ), distill ResNet-50 → MobileNetV3-Small (save student weights), and assemble the unified 6-row benchmark table.
-  2. **Phase E — Days 13–14 (Monitoring, Drift & Retraining Loop):** Batch-score `≥1,000` images, implement embedding (MMD/domain classifier) + pixel-statistics drift detectors scored against the corruption ground truth, add Evidently report, Prometheus `/metrics`, 3-panel Grafana dashboard, Airflow drift-triggered retraining DAG, and nginx 5/95 canary.
-  3. **Phase F — Day 15 (Final Polish & Submission):** Refresh `dvc.lock`, add full 5-session architecture diagram, and complete final verification.
+  1. **Phase E — Days 13–14 (Monitoring, Drift & Retraining Loop):** Batch-score `≥1,000` images, implement embedding (MMD/domain classifier) + pixel-statistics drift detectors scored against the corruption ground truth, add Evidently report, Prometheus `/metrics`, 3-panel Grafana dashboard, Airflow drift-triggered retraining DAG, and nginx 5/95 canary.
+  2. **Phase F — Day 15 (Final Polish & Submission):** Refresh `dvc.lock`, add full 5-session architecture diagram, and complete final verification.

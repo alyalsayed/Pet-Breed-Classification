@@ -1,0 +1,14 @@
+{
+  "eval_split": "test",
+  "qat_test_top1": 0.9226,
+  "ptq_baseline_top1": 0.9041,
+  "delta_vs_ptq": 0.0185,
+  "onnx_size_mb": 90.6,
+  "latency_cpu_ort": {
+    "p50_ms": 150.42,
+    "p95_ms": 224.09,
+    "p99_ms": 240.62,
+    "mean_ms": 172.04,
+    "throughput_rps": 5.81
+  }
+}

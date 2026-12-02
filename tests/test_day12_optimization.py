@@ -93,11 +93,13 @@ def test_build_unified_benchmark_aggregates_variants(tmp_path: Path):
     (reports_dir / "cpu_benchmark_day10.json").write_text(
         json.dumps(
             {
-                "onnxruntime_fp32": {
-                    "size_mb": 89.89,
-                    "p50_ms": 33.68,
-                    "p95_ms": 36.18,
-                    "throughput_rps": 30.98,
+                "backends": {
+                    "onnxruntime_cpu": {
+                        "size_mb": 89.89,
+                        "p50_ms": 33.68,
+                        "p95_ms": 36.18,
+                        "throughput_rps": 30.98,
+                    }
                 }
             }
         ),

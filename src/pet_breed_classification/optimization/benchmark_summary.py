@@ -53,13 +53,14 @@ def build_unified_benchmark(
 
     day10 = _load_json_if_exists(reports_dir / "cpu_benchmark_day10.json")
     if day10:
+        backends = day10.get("backends", day10)
         for key, label in [
-            ("pytorch_fp32", "PyTorch FP32 (Baseline)"),
-            ("onnxruntime_fp32", "ONNX Runtime FP32"),
-            ("openvino_fp32", "OpenVINO FP32"),
+            ("pytorch_cpu", "PyTorch FP32 (Baseline)"),
+            ("onnxruntime_cpu", "ONNX Runtime FP32"),
+            ("openvino_cpu", "OpenVINO FP32"),
         ]:
-            if key in day10:
-                entry = day10[key]
+            if key in backends:
+                entry = backends[key]
                 rows.append(
                     {
                         "variant": label,
@@ -76,38 +77,40 @@ def build_unified_benchmark(
 
     day11 = _load_json_if_exists(reports_dir / "cpu_optimization.json")
     if day11:
-        pruning = day11.get("structured_pruning", {})
+        pruning = day11.get("physical_structured_pruning", {})
         if pruning:
             rows.append(
                 {
                     "variant": "Physical Pruning (25% bottleneck + FT)",
                     "hardware": "Colab x86_64 (2 vCPU)",
-                    "eval_split": day11.get("eval_split", "test"),
+                    "eval_split": pruning.get("eval_split", "test"),
                     "top1": pruning.get("pruned_top1"),
                     "top1_delta": round(
                         (pruning.get("pruned_top1", 0.0)) - baseline_top1, 4
                     ),
-                    "size_mb": pruning.get("pruned_size_mb"),
-                    "p50_ms": pruning.get("pruned_latency", {}).get("p50_ms"),
-                    "p95_ms": pruning.get("pruned_latency", {}).get("p95_ms"),
-                    "throughput_rps": pruning.get("pruned_latency", {}).get(
+                    "size_mb": pruning.get("size_mb"),
+                    "p50_ms": pruning.get("cpu_latency", {}).get("p50_ms"),
+                    "p95_ms": pruning.get("cpu_latency", {}).get("p95_ms"),
+                    "throughput_rps": pruning.get("cpu_latency", {}).get(
                         "throughput_rps"
                     ),
                 }
             )
-        ptq = day11.get("int8_ptq", {})
+        ptq = day11.get("int8_ptq_symmetric") or day11.get("int8_ptq", {})
         if ptq:
             rows.append(
                 {
                     "variant": "INT8 PTQ (QInt8 + Percentile)",
                     "hardware": "Colab x86_64 (2 vCPU)",
-                    "eval_split": day11.get("eval_split", "test"),
-                    "top1": ptq.get("int8_top1"),
-                    "top1_delta": round((ptq.get("int8_top1", 0.0)) - baseline_top1, 4),
+                    "eval_split": ptq.get("eval_split", "test"),
+                    "top1": ptq.get("int8_onnx_top1"),
+                    "top1_delta": round(
+                        (ptq.get("int8_onnx_top1", 0.0)) - baseline_top1, 4
+                    ),
                     "size_mb": ptq.get("int8_size_mb"),
-                    "p50_ms": ptq.get("int8_latency", {}).get("p50_ms"),
-                    "p95_ms": ptq.get("int8_latency", {}).get("p95_ms"),
-                    "throughput_rps": ptq.get("int8_latency", {}).get("throughput_rps"),
+                    "p50_ms": ptq.get("cpu_latency", {}).get("p50_ms"),
+                    "p95_ms": ptq.get("cpu_latency", {}).get("p95_ms"),
+                    "throughput_rps": ptq.get("cpu_latency", {}).get("throughput_rps"),
                 }
             )
 
@@ -164,25 +167,27 @@ def build_unified_benchmark(
 
     trt = _load_json_if_exists(reports_dir / "trt_benchmark.json")
     if trt:
+        gpu_bench = trt.get("gpu_benchmark", trt)
+        acc_eval = trt.get("accuracy_eval", trt)
+        plan_size = trt.get("engine", trt).get("plan_size_mb")
+        trt_top1 = acc_eval.get("trt_fp16_top1", 0.0)
         for bkey, blabel in [
             ("batch_1", "TensorRT 11.5 FP16 (batch=1)"),
             ("batch_8", "TensorRT 11.5 FP16 (batch=8)"),
         ]:
-            bentry = trt.get(bkey)
+            bentry = gpu_bench.get(bkey)
             if bentry:
                 rows.append(
                     {
                         "variant": blabel,
                         "hardware": "NVIDIA Tesla T4 (GPU)",
-                        "eval_split": "test",
-                        "top1": trt.get("trt_fp16_top1"),
-                        "top1_delta": round(
-                            (trt.get("trt_fp16_top1", 0.0)) - baseline_top1, 4
-                        ),
-                        "size_mb": trt.get("plan_size_mb"),
+                        "eval_split": acc_eval.get("eval_split", "test"),
+                        "top1": trt_top1,
+                        "top1_delta": round(trt_top1 - baseline_top1, 4),
+                        "size_mb": plan_size,
                         "p50_ms": bentry.get("p50_ms"),
                         "p95_ms": bentry.get("p95_ms"),
-                        "throughput_rps": bentry.get("throughput_ips"),
+                        "throughput_rps": bentry.get("throughput_img_per_sec"),
                     }
                 )
 

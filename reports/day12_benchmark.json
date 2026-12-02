@@ -1,0 +1,104 @@
+{
+  "baseline_fp32_top1": 0.9062,
+  "variants": [
+    {
+      "variant": "PyTorch FP32 (Baseline)",
+      "hardware": "Intel i5-4590 (4C CPU)",
+      "eval_split": "test",
+      "top1": 0.9062,
+      "top1_delta": 0.0,
+      "size_mb": 90.27,
+      "p50_ms": 92.59,
+      "p95_ms": 99.42,
+      "throughput_rps": 10.85
+    },
+    {
+      "variant": "ONNX Runtime FP32",
+      "hardware": "Intel i5-4590 (4C CPU)",
+      "eval_split": "test",
+      "top1": 0.9062,
+      "top1_delta": 0.0,
+      "size_mb": 89.89,
+      "p50_ms": 33.68,
+      "p95_ms": 36.18,
+      "throughput_rps": 30.98
+    },
+    {
+      "variant": "OpenVINO FP32",
+      "hardware": "Intel i5-4590 (4C CPU)",
+      "eval_split": "test",
+      "top1": 0.9062,
+      "top1_delta": 0.0,
+      "size_mb": 89.89,
+      "p50_ms": 38.56,
+      "p95_ms": 44.71,
+      "throughput_rps": 26.17
+    },
+    {
+      "variant": "Physical Pruning (25% bottleneck + FT)",
+      "hardware": "Colab x86_64 (2 vCPU)",
+      "eval_split": "test",
+      "top1": 0.8942,
+      "top1_delta": -0.012,
+      "size_mb": 62.45,
+      "p50_ms": 102.62,
+      "p95_ms": 119.33,
+      "throughput_rps": 9.62
+    },
+    {
+      "variant": "INT8 PTQ (QInt8 + Percentile)",
+      "hardware": "Colab x86_64 (2 vCPU)",
+      "eval_split": "test",
+      "top1": 0.9041,
+      "top1_delta": -0.0021,
+      "size_mb": 23.22,
+      "p50_ms": 87.21,
+      "p95_ms": 125.06,
+      "throughput_rps": 10.24
+    },
+    {
+      "variant": "INT8 QAT (FX QDQ ONNX)",
+      "hardware": "Intel64 Family 6 Model 60 Stepping 3, GenuineIntel (local CPU)",
+      "eval_split": "test",
+      "top1": 0.9226,
+      "top1_delta": 0.0164,
+      "size_mb": 90.6,
+      "p50_ms": 90.28,
+      "p95_ms": 168.49,
+      "throughput_rps": 10.0
+    },
+    {
+      "variant": "Distilled MobileNetV3-Small (KD)",
+      "hardware": "Intel64 Family 6 Model 60 Stepping 3, GenuineIntel (local CPU)",
+      "eval_split": "test",
+      "top1": 0.8493,
+      "top1_delta": -0.0569,
+      "size_mb": 5.94,
+      "p50_ms": 1.47,
+      "p95_ms": 4.69,
+      "throughput_rps": 533.42
+    },
+    {
+      "variant": "TensorRT 11.5 FP16 (batch=1)",
+      "hardware": "NVIDIA Tesla T4 (GPU)",
+      "eval_split": "test",
+      "top1": 0.906,
+      "top1_delta": -0.0002,
+      "size_mb": 45.27,
+      "p50_ms": 2.039,
+      "p95_ms": 3.888,
+      "throughput_rps": 408.19
+    },
+    {
+      "variant": "TensorRT 11.5 FP16 (batch=8)",
+      "hardware": "NVIDIA Tesla T4 (GPU)",
+      "eval_split": "test",
+      "top1": 0.906,
+      "top1_delta": -0.0002,
+      "size_mb": 45.27,
+      "p50_ms": 4.396,
+      "p95_ms": 4.508,
+      "throughput_rps": 1822.96
+    }
+  ]
+}

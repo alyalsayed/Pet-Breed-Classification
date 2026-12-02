@@ -49,15 +49,28 @@ This guide summarizes the implemented inference backends, model compression expe
 
 ---
 
-## 5. Day 12: QAT, Knowledge Distillation & Unified Benchmark (Code Ready, Colab Run Pending)
+## 5. Day 12: QAT, Knowledge Distillation & Unified Benchmark
 
 * **ResNet-50 QAT (`src/pet_breed_classification/optimization/qat.py`, `uv run optimize-qat`):**
-  * Uses FX graph mode (`prepare_qat_fx`) with non-fused `FakeQuantize` (`MovingAverageMinMaxObserver` for activations, `MovingAveragePerChannelMinMaxObserver` for weights) trained on GPU, then disables observers and exports the fake-quantized graph directly to ONNX opset 17 with `QuantizeLinear`/`DequantizeLinear` (QDQ) nodes (`convert_fx()` is optional via `--convert-pt` and disabled by default).
-  * Verified to run on `ORT CPUExecutionProvider` and compared against the Day 11 INT8 PTQ baseline (`0.9041` Top-1, `23.22 MB`).
+  * Uses FX graph mode (`prepare_qat_fx`) with non-fused `FakeQuantize` (`MovingAverageMinMaxObserver` for activations, `MovingAveragePerChannelMinMaxObserver` for weights) fine-tuned for 4 epochs on Colab T4 (`val_top1 = 0.9510`), then disables observers and exports the fake-quantized graph directly to ONNX opset 17 with `QuantizeLinear`/`DequantizeLinear` (QDQ) nodes (`90.60 MB`, `reports/day12_qat.json`).
+  * **`test` Top-1 (3,669 images):** **`0.9226`** (`+0.0185` vs Day 11 INT8 PTQ `0.9041`, and `+0.0164` vs FP32 `0.9062`).
+  * **Local CPU (`Intel i5-4590`, ORT QDQ):** `p50 = 90.28 ms`, `p95 = 168.49 ms`, `10.00 img/s` (unpacked QDQ on non-VNNI Haswell CPU trades latency for accuracy).
 * **Knowledge Distillation (`src/pet_breed_classification/optimization/distillation.py`, `uv run optimize-distill`):**
-  * Frozen `resnet50` teacher → `mobilenet_v3_small` student trained for **20 epochs** (matching the standalone `mobilenet_v3_small` 20-epoch baseline of `0.8621` val Top-1), reporting both `val` and `test` Top-1.
-  * Loss uses `KL(teacher || student)` with `T = 4.0`, `alpha = 0.3`:
+  * Frozen `resnet50` teacher → `mobilenet_v3_small` student (`1,555,781` params) trained for **20 epochs** on Colab T4 (matching the standalone `mobilenet_v3_small` 20-epoch baseline of `0.8621` val Top-1), using `KL(teacher || student)` (`T = 4.0`, `alpha = 0.3`):
     $$\mathcal{L} = \alpha \cdot \text{CE}(z_s, y) + (1 - \alpha) \cdot T^2 \cdot \text{KL}\!\left(\sigma(z_t / T) \,\|\, \sigma(z_s / T)\right)$$
-    implemented as `F.kl_div(F.log_softmax(z_s / T, dim=1), F.softmax(z_t / T, dim=1), reduction="batchmean") * T**2`.
-* **Unified Benchmark Aggregator (`src/pet_breed_classification/optimization/benchmark_summary.py`, `uv run day12-benchmark`):**
-  * Combines Day 10, Day 11, Day 12 QAT/KD, and TensorRT 11.5 results into `reports/day12_benchmark.json` while keeping hardware labels strictly separated.
+  * **Results (`reports/day12_distillation.json`):** `val_top1 = 0.8984` (`+0.0363` vs standalone `0.8621`), `test_top1 = 0.8493` (PyTorch and ONNX parity), `5.94 MB` ONNX (`15.1×` smaller than `resnet50_best.onnx`).
+  * **Local CPU (`Intel i5-4590`, ORT):** `p50 = 1.47 ms`, `p95 = 4.69 ms`, **`533.42 img/s`** (`17.2×` faster than ResNet-50 ONNX Runtime FP32).
+
+### Unified Benchmark Summary (`reports/day12_benchmark.json`)
+
+| Variant | Hardware | Eval Split | Top-1 | Delta vs FP32 | Size (MB) | p50 (ms) | p95 (ms) | Throughput |
+|---|---|---|---|---|---|---|---|---|
+| PyTorch FP32 (Baseline) | Intel i5-4590 (4C CPU) | `test` | 0.9062 | 0.0000 | 90.27 | 92.59 | 99.42 | 10.85 img/s |
+| ONNX Runtime FP32 | Intel i5-4590 (4C CPU) | `test` | 0.9062 | 0.0000 | 89.89 | 33.68 | 36.18 | 30.98 img/s |
+| OpenVINO FP32 | Intel i5-4590 (4C CPU) | `test` | 0.9062 | 0.0000 | 89.89 | 38.56 | 44.71 | 26.17 img/s |
+| Physical Pruning (25% bottleneck + FT) | Colab x86_64 (2 vCPU) | `test` | 0.8942 | -0.0120 | 62.45 | 102.62 | 119.33 | 9.62 img/s |
+| INT8 PTQ (`QInt8` + `Percentile`) | Colab x86_64 (2 vCPU) | `test` | 0.9041 | -0.0021 | 23.22 | 87.21 | 125.06 | 10.24 img/s |
+| **INT8 QAT (FX QDQ ONNX)** | Intel i5-4590 (4C CPU) | `test` | **0.9226** | **+0.0164** | 90.60 | 90.28 | 168.49 | 10.00 img/s |
+| **Distilled MobileNetV3-Small (KD)** | Intel i5-4590 (4C CPU) | `test` | 0.8493 | -0.0569 | **5.94** | **1.47** | **4.69** | **533.42 img/s** |
+| **TensorRT 11.5 FP16 (`batch=1`)** | NVIDIA Tesla T4 (GPU) | `test` | 0.9060 | -0.0002 | 45.27 | 2.039 | 3.888 | 408.19 img/s |
+| **TensorRT 11.5 FP16 (`batch=8`)** | NVIDIA Tesla T4 (GPU) | `test` | 0.9060 | -0.0002 | 45.27 | 4.396 | 4.508 | 1,822.96 img/s |
