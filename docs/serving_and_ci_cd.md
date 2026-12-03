@@ -26,7 +26,8 @@ This guide documents the implemented serving stack (FastAPI, BentoML, Docker, Do
 ## 3. Docker & Docker Compose
 
 * **`Dockerfile`:** Multi-stage CPU build on `python:3.12.6-slim-bookworm`, installing dependencies with `uv sync --frozen --no-dev --no-install-project`, running as non-root `appuser` on port `8000`, and copying `models/resnet50_best.onnx`, `models/resnet50_best_calibration.json`, and `models/resnet50_best_transform.json` into `/app/models/`.
-* **`docker-compose.yml`:** Starts `mlflow` (`:5000`, SQLite backend + `mlruns/` volume) and `api` (`:8000`, `depends_on: mlflow` healthy, persistent `model_cache` volume, `./models:/app/models:ro`).
+* **`docker-compose.yml`:** Starts `mlflow` (`:5000`), `api` (`:8000`), `api-canary`, `nginx` (`:8080`, 95/5 canary via `serving/nginx/canary.conf` with `X-Served-By`), `prometheus` (`:9090`, scraping `/metrics`), and `grafana` (`:3000`, provisioned 3-panel dashboard `monitoring/grafana/dashboards/pet_breed_monitoring.json`), all with explicit `mem_limit` caps.
+* **Airflow Two-Tier Drift DAG (`dags/drift_retraining_dag.py`):** Branches on `reports/latest_drift.json` (`input_drift_detected` → `alert_and_labeled_eval`; `retraining_recommended` → `trigger_retrain` with quality gate `candidate_top1 >= production_top1 - 0.01`).
 
 ---
 

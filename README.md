@@ -31,18 +31,33 @@ docker compose up --build
 ## Architecture & System Workflow
 
 ```mermaid
-flowchart LR
-    A["Oxford-IIIT Pet\n(data/raw)"] --> B["DVC Pipeline\n(splits, manifest, corruptions)"]
-    B --> C["PyTorch Training\n(ResNet-50 / 18 / MobileNetV3)"]
-    C --> D["Temperature Scaling\n& Abstention Threshold"]
-    D --> E["MLflow Tracking\n& @production Registry"]
-    E --> F["FastAPI / BentoML\n+ Docker Compose"]
-    E --> G["ONNX / OpenVINO\n& TensorRT 11.5 FP16"]
-    G --> H["Physical Pruning\n& Symmetric INT8 PTQ"]
+flowchart TB
+    subgraph S1["1. Data Foundation & DVC"]
+        A["Oxford-IIIT Pet (7,349 imgs)"] --> B["Deterministic Splits (seed=42) & Manifest"]
+        B --> C["6x3 Synthetic Corruptions (66,042 imgs)"]
+    end
+    subgraph S2["2. Training, Calibration & Registry"]
+        B --> D["ResNet-50 / 18 / MobileNetV3 (MLflow)"]
+        D --> E["Temp Scaling (T=0.7726) & Abstention (0.3481)"]
+        E --> F["PetBreedClassifier@production (v1)"]
+    end
+    subgraph S3["3. Serving & CI/CD"]
+        F --> G["FastAPI (/predict, /health, /metrics) & BentoML"]
+        G --> H["GitHub Actions (Ruff, pytest, ONNX Gate, Docker Hub)"]
+    end
+    subgraph S4["4. Optimization Matrix"]
+        F --> I["ORT / OpenVINO CPU & TensorRT 11.5 FP16"]
+        F --> J["Pruning, INT8 PTQ, FX QAT & KD MobileNetV3"]
+    end
+    subgraph S5["5. Monitoring, Drift & Canary"]
+        C --> K["Batch Scoring & Drift Scorecard (50 folds)"]
+        G --> L["Nginx 95/5 Canary -> Prometheus & 3-Panel Grafana"]
+        K --> M["Two-Tier Airflow DAG (Alert vs Retrain + Gate)"]
+    end
 ```
 
-* **Implemented (Phases A–D):** Data foundation, modeling & calibration, MLflow registry & local cache resolver, FastAPI + BentoML + Docker Compose serving, CI quality gate, Locust baseline load test, ONNX/OpenVINO CPU paths, physical bottleneck pruning, symmetric INT8 PTQ, FX QAT (QDQ ONNX), ResNet-50 → MobileNetV3-Small distillation, unified benchmark (`reports/day12_benchmark.json`), and TensorRT 11.5 FP16 engine/benchmarking.
-* **Pending (Phases E–F & Triton):** NVIDIA Triton live serving + `locust_trt.html`, drift detectors, Prometheus/Grafana, Airflow retraining DAG, nginx canary rollout, and final submission report.
+* **Implemented (Phases A–F):** Data foundation, modeling & calibration, MLflow registry & local cache resolver, FastAPI (`/predict`, `/health`, `/metrics`) + BentoML + Docker Compose (Nginx 95/5 canary, Prometheus, 3-panel Grafana), CI/CD + Docker Hub push, ONNX/OpenVINO CPU, physical pruning, symmetric INT8 PTQ, FX QAT, KD MobileNetV3-Small, TensorRT 11.5 FP16, 50-fold drift scorecard, Evidently report, two-tier Airflow DAG, and [Submission Report](docs/submission_report.md).
+* **Known Limitations (Honesty Clause):** `api-canary` currently serves the same `@production` (`v1`) model for routing validation; live NVIDIA Triton serving (`locust_trt.html`) remains pending on a dedicated non-Colab GPU host.
 
 ---
 
@@ -195,7 +210,7 @@ Verified passing in **Run #30** (`e2d5c25`) on `main`:
 1. **Hardened Runner:** `permissions: contents: read`, `concurrency` cancellation, `timeout-minutes: 20`, pinned `uv` (`0.13.9`), and `uv sync --locked`.
 2. **Lint & Format:** `uv run ruff check .` and scoped `uv run ruff format --check ...`.
 3. **ONNX Verification:** Downloads `models/resnet50_best.onnx` via `gdown` (with `actions/cache@v4`), verifies **SHA-256**, and passes the artifact (`actions/upload-artifact@v4`) to the `docker` job.
-4. **Unit & Serving Tests:** `uv run pytest -v -m "not integration" --cov=pet_breed_classification --cov-report=term-missing` (`86 passed`; integration tests requiring DVC images/weights run locally).
+4. **Unit & Serving Tests:** `uv run pytest -v -m "not integration" --cov=pet_breed_classification --cov-report=term-missing` (`98 passed`; integration tests requiring DVC images/weights run locally).
 5. **ONNX Quality Gate:** `uv run quality-gate --min-top1 0.90 --onnx-path models/resnet50_best.onnx`.
 6. **Docker Smoke Test & Push:** Builds with `load: true`, polls `/health`, sends a `/predict` JPEG request, and pushes `latest` + `sha-<short>` (`docker/metadata-action@v5`) using `vars.DOCKERHUB_USERNAME` and `secrets.DOCKERHUB_TOKEN`.
 
@@ -227,12 +242,18 @@ uv run quality-gate --min-top1 0.90
 
 # Run ONNX export, 200-image parity, and CPU benchmarks
 uv run cpu-benchmark --num-images 200 --num-runs 60
+
+# Batch score >= 1,000 images, run drift checks, detector scorecard & Evidently report
+uv run batch-score --split test --num-images 1000 --tag clean_ref
+uv run drift-scorecard --sample-per-slice 100
+uv run evidently-report --ref-tag clean_ref --cur-tag current
 ```
 
 ---
 
 ## Documentation Links
 
+* [Final Submission Report & Limitations (`docs/submission_report.md`)](docs/submission_report.md)
 * [Serving & CI/CD Architecture (`docs/serving_and_ci_cd.md`)](docs/serving_and_ci_cd.md)
 * [Optimization & Benchmarks Guide (`docs/optimization_and_benchmarks.md`)](docs/optimization_and_benchmarks.md)
 * [Data Foundation & Corruption Suite (`data/README.md`)](data/README.md)
@@ -248,5 +269,20 @@ uv run cpu-benchmark --num-images 200 --num-runs 60
   * *NVIDIA Triton (`tritonserver`):* Config (`serving/triton/model_repository/pet_breed_trt/config.pbtxt`) and `tests/locustfile_triton.py` are ready, but `tritonserver` is unavailable in Google Colab (no nested Docker), so live Triton serving and `reports/locust_trt.html` remain pending.
   * *DVC Lock Paths:* `dvc.lock` still records pre-refactor module paths (`src/pet_breed_classification/data.py`, etc.). Safe fix on Linux/WSL: `dvc commit --force` to refresh dependency hashes against existing outputs without re-downloading data.
 * **Prioritized Next Development Plan:**
-  1. **Phase E — Days 13–14 (Monitoring, Drift & Retraining Loop):** Batch-score `≥1,000` images, implement embedding (MMD/domain classifier) + pixel-statistics drift detectors scored against the corruption ground truth, add Evidently report, Prometheus `/metrics`, 3-panel Grafana dashboard, Airflow drift-triggered retraining DAG, and nginx 5/95 canary.
+  1. **Live Monitoring & Canary Verification:** Start Docker Desktop and run `docker compose up -d --build` to verify Nginx 95/5 canary traffic (`:8080`), Prometheus `/metrics` scraping (`:9090`), and the 3-panel Grafana dashboard (`:3000`).
   2. **Phase F — Day 15 (Final Polish & Submission):** Refresh `dvc.lock`, add full 5-session architecture diagram, and complete final verification.
+
+---
+
+## Monitoring, Drift Scorecard & Canary Rollout (Phase E)
+
+* **Drift Scorecard ([`reports/detector_scorecard.json`](reports/detector_scorecard.json)):**
+  * Validated across `50` strictly disjoint clean `test` batches (`n = 60`, `ref = 669`, `3,000` non-reference IDs) and all `18` corruption slices (`3,669` images each) using frozen validation-calibrated thresholds (`mmd2 >= 0.00989`, `domain_auc >= 0.5913`, `pixel_min_ks >= 0.2801` with Bonferroni `p < 0.01/3`, `confidence_min_ks >= 0.2968`):
+    * **Clean False Alarms:** `0/50` (`0.0000`, Wilson 95% CI `[0.0000, 0.0713]`) across all detectors.
+    * **Input Drift Detection (`18/18` slices):** `100%` across all corruption types/severities.
+    * **Retraining Trigger (`retraining_recommended` majority `>= 0.50` at `<= -2.0 pp`):** `10/14` harmful shifts caught (`downscale_upscale` s1–s3, `gaussian_blur` s2–s3, `jpeg_compression` s1–s3, `motion_blur` s2–s3), `0/4` false positives, `4/14` missed (`brightness_up` s2/s3, `gaussian_blur` s1, `motion_blur` s1 — all caught `50/50` by `input_drift_detected` for alert + labeled evaluation).
+  * **Limitations:** Frozen thresholds apply specifically to `batch_size = 60` against `ref_size = 669`; re-calibrate on clean `val` if batch or reference sizes change.
+* **Canary Rollout Stages (`serving/nginx/canary.conf`):**
+  1. **Stage 1 (5/95 Canary):** `api` (`weight=95`) vs `api-canary` (`weight=5`, currently serving the same `@production` `v1` model for routing validation) on `:8080` with `X-Served-By` header; monitor p95 latency, `pet_breed_abstention_rate`, and drift gauges (verified with a demo `downscale_upscale_s2` snapshot in `reports/latest_drift.json`).
+  2. **Stage 2 (25/75 → 50/50):** Increase canary weight if error rate `== 0%` and p95 latency stays within baseline.
+  3. **Stage 3 (100% Promotion / Instant Rollback):** Shift `weight=100` to candidate, or revert `weight=100` to stable `api` if `pet_breed_abstention_rate` or latency spikes.
