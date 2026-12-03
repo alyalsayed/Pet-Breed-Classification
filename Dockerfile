@@ -16,8 +16,8 @@ ENV UV_COMPILE_BYTECODE=1 \
 # Copy dependency metadata first for optimal layer caching
 COPY pyproject.toml uv.lock README.md LICENSE ./
 
-# Install production dependencies without dev packages or project installation
-RUN uv sync --frozen --no-dev --no-install-project
+# Install API runtime dependencies only (ONNX Runtime + FastAPI, no torch/mlflow/dev)
+RUN uv sync --frozen --no-default-groups --no-install-project --no-cache
 
 
 # ── Stage 2: Runtime ──────────────────────────────────────────────────────────
@@ -25,10 +25,8 @@ FROM python:3.12.6-slim-bookworm AS runtime
 
 WORKDIR /app
 
-# Install lightweight runtime libraries for image processing and healthchecks
+# Install curl for container healthchecks
 RUN apt-get update && apt-get install --no-install-recommends -y \
-    libglib2.0-0 \
-    libgl1 \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
@@ -53,7 +51,7 @@ ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONPATH="/app/src" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    MPLCONFIGDIR="/tmp/matplotlib" \
+    PET_BREED_ONNX_ONLY=1 \
     PET_BREED_CACHE_DIR="/app/model_cache"
 
 EXPOSE 8000

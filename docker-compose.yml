@@ -5,10 +5,7 @@
 services:
   # ── MLflow Tracking & Registry Server ───────────────────────────────────────
   mlflow:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: pet-breed-classification-mlflow:latest
+    image: ghcr.io/mlflow/mlflow:v3.16.1
     container_name: pet-breed-mlflow
     restart: unless-stopped
     command: >
@@ -17,6 +14,7 @@ services:
       --default-artifact-root /mlflow/artifacts
       --host 0.0.0.0
       --port 5000
+      --workers 1
       --allowed-hosts "*"
     ports:
       - "5000:5000"
@@ -27,11 +25,11 @@ services:
       - ./mlruns:/mlflow/artifacts
       - ./mlruns:/home/aly/projects/final_project/Pet-Breed-Classification/mlruns
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:5000/health"]
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health')"]
       interval: 10s
-      timeout: 5s
+      timeout: 10s
       retries: 5
-      start_period: 10s
+      start_period: 20s
 
   # ── FastAPI Production Serving Service ─────────────────────────────────────
   api:

@@ -211,3 +211,53 @@ def test_load_api_state_onnx_fallback_when_pt_missing(tmp_path: Path):
     )
     assert pred["breed"] in state["index_to_breed"].values()
     assert pred["decision"] in {"accepted", "uncertain"}
+
+
+def test_load_api_state_onnx_only_mode_uses_numpy_pipeline(tmp_path: Path, monkeypatch):
+    """When PET_BREED_ONNX_ONLY=1, load_api_state uses PIL+NumPy preprocessing without MLflow/PyTorch."""
+    import shutil
+    from pet_breed_classification.api.dependencies import _OnnxRuntimeModelWrapper, load_api_state
+    from pet_breed_classification.data.transforms import preprocess_image_numpy
+    from pet_breed_classification.inference.predictor import predict_single_image
+
+    onnx_src = Path("models/resnet50_best.onnx")
+    if onnx_src.exists():
+        shutil.copy2(onnx_src, tmp_path / "resnet50_best.onnx")
+    else:
+        import torch
+        import torch.nn as nn
+
+        class _TinyOnnxNet(nn.Module):
+            def forward(self, x: torch.Tensor) -> torch.Tensor:
+                return torch.linspace(-1.0, 2.0, steps=config.NUM_CLASSES).unsqueeze(0).expand(x.shape[0], -1)
+
+        torch.onnx.export(
+            _TinyOnnxNet(),
+            torch.randn(1, 3, config.IMAGE_SIZE, config.IMAGE_SIZE),
+            str(tmp_path / "resnet50_best.onnx"),
+            input_names=["input"],
+            output_names=["logits"],
+            dynamo=False,
+        )
+
+    monkeypatch.setenv("PET_BREED_ONNX_ONLY", "1")
+    state = load_api_state(checkpoint_dir=tmp_path, backbone_name="resnet50")
+    assert isinstance(state["model"], _OnnxRuntimeModelWrapper)
+    assert state["transform"] is preprocess_image_numpy
+    assert state["source"] == "local_onnx_only"
+    assert state["model_version"] == config.MODEL_VERSION
+
+    img = Image.new("RGB", (224, 224), color=(120, 80, 40))
+    pred = predict_single_image(
+        model=state["model"],
+        transform=state["transform"],
+        image_source=img,
+        device=state["device"],
+        index_to_breed=state["index_to_breed"],
+        breed_to_species=state["breed_to_species"],
+        temperature=state["temperature"],
+        threshold=state["threshold"],
+    )
+    assert pred["breed"] in state["index_to_breed"].values()
+    assert pred["decision"] in {"accepted", "uncertain"}
+    assert pred["model_version"] == config.MODEL_VERSION
