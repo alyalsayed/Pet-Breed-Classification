@@ -25,11 +25,10 @@ htmlcov
 .dvc/tmp
 
 # Large local files, runs, datasets, and reports
-data/raw
-data/processed/splits
-data/processed/corrupted
-data/processed/manifest.json
-data/processed/corrupted_manifest.json
+data/*
+!data/processed
+data/processed/*
+!data/processed/label_map.json
 models/*
 !models/resnet50_best.onnx
 !models/resnet50_best_calibration.json

@@ -8,7 +8,7 @@ A production-oriented computer vision MLOps service built on the **Oxford-IIIT P
 
 * **Reproducible Data Foundation:** Deterministic `train`/`val`/`test` splits (`SPLIT_SEED = 42`), sorted 37-class `label_map.json`, JSON manifests, and a 6-type × 3-severity synthetic corruption suite orchestrated via DVC (`dvc.yaml`).
 * **Multi-Backbone Experiment Tracking & Registry:** 5 MLflow runs across 3 backbones (`resnet50`, `resnet18`, `mobilenet_v3_small`), temperature scaling calibration (`ECE: 0.0547 → 0.0369`), and `PetBreedClassifier@production` registered in MLflow.
-* **Production Serving & CI/CD:** FastAPI (`/predict`, `/health`) with PyTorch `.pt` primary loading and ONNX Runtime CPU fallback, BentoML adaptive-batching `PetBreedService`, multi-stage ONNX-backed `Dockerfile` + `docker-compose.yml`, and a green GitHub Actions CI/CD pipeline (`uv sync --locked`, Ruff lint/format, `pytest --cov`, `gdown` + SHA-256 ONNX verification, ONNX-validated `quality-gate`, live Docker `/health` + `/predict` smoke test, and Docker Hub push).
+* **Production Serving & CI/CD:** FastAPI (`/predict`, `/health`, `/metrics`) with PyTorch `.pt` + MLflow `@production` resolution locally and an ONNX Runtime-only (`PET_BREED_ONNX_ONLY=1`) multi-stage `Dockerfile` serving the baked-in `models/resnet50_best.onnx` (`v1`) without runtime `@production` resolution or `torch`, BentoML adaptive-batching `PetBreedService`, `docker-compose.yml`, and a green GitHub Actions CI/CD pipeline (`uv sync --locked`, Ruff lint/format, `pytest --cov`, `gdown` + SHA-256 ONNX verification, ONNX-validated `quality-gate`, live Docker `/health` + `/predict` smoke test, and Docker Hub push).
 * **Inference Optimization & Hardware-Labeled Benchmarks:** ONNX Runtime & OpenVINO CPU acceleration, physical ResNet-50 bottleneck channel pruning (`-30.93%` params, `62.45 MB`), symmetric `QInt8` static PTQ (`23.22 MB`, `0.9041` Top-1), and TensorRT 11.5 FP16 on NVIDIA Tesla T4 (`45.27 MB`, `3.888 ms` p95 at `batch=1`, `1,822.96 img/s` at `batch=8`).
 
 ---
@@ -57,7 +57,7 @@ flowchart TB
 ```
 
 * **Implemented (Phases A–F):** Data foundation, modeling & calibration, MLflow registry & local cache resolver, FastAPI (`/predict`, `/health`, `/metrics`) + BentoML + Docker Compose (Nginx 95/5 canary, Prometheus, 3-panel Grafana), CI/CD + Docker Hub push, ONNX/OpenVINO CPU, physical pruning, symmetric INT8 PTQ, FX QAT, KD MobileNetV3-Small, TensorRT 11.5 FP16, 50-fold drift scorecard, Evidently report, two-tier Airflow DAG, and [Submission Report](docs/submission_report.md).
-* **Known Limitations (Honesty Clause):** `api-canary` currently serves the same `@production` (`v1`) model for routing validation; live NVIDIA Triton serving (`locust_trt.html`) remains pending on a dedicated non-Colab GPU host.
+* **Known Limitations (Honesty Clause):** The slim Docker API image runs with `PET_BREED_ONNX_ONLY=1` serving the baked-in `models/resnet50_best.onnx` (`v1`) and no longer resolves `@production` from MLflow at runtime (local `uv sync` still supports MLflow `@production` + `.pt` serving); `api-canary` currently serves the same `v1` model for routing validation; live NVIDIA Triton serving (`locust_trt.html`) remains pending on a dedicated non-Colab GPU host.
 
 ---
 

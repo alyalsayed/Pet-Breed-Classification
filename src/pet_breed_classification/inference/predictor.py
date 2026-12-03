@@ -28,14 +28,11 @@ import json
 from pathlib import Path
 from typing import Any
 
-import torch
-from torchvision import transforms
+import numpy as np
 
 from pet_breed_classification import config
 from pet_breed_classification.data import transforms as features
 from pet_breed_classification.data.manifest import load_index_to_breed, load_split_records
-from pet_breed_classification.models.architecture import build_model, get_device
-from pet_breed_classification.models.checkpoint import load_checkpoint
 
 
 def load_calibration_params(
@@ -74,13 +71,19 @@ def load_breed_to_species() -> dict[str, str]:
     return {record["breed"]: record["species"] for record in manifest}
 
 
+def _softmax_numpy(logits: np.ndarray) -> np.ndarray:
+    shifted = logits - np.max(logits, axis=1, keepdims=True)
+    exp = np.exp(shifted)
+    return exp / np.sum(exp, axis=1, keepdims=True)
+
+
 def predict_single_image(
-    model: torch.nn.Module,
-    transform: transforms.Compose,
+    model: Any,
+    transform: Any,
     image_source: Path | str | bytes | Any = None,
-    device: torch.device = None,
-    index_to_breed: dict[int, str] = None,
-    breed_to_species: dict[str, str] = None,
+    device: Any = None,
+    index_to_breed: dict[int, str] | None = None,
+    breed_to_species: dict[str, str] | None = None,
     temperature: float = 1.0,
     threshold: float = 0.0,
     return_logits: bool = False,
@@ -89,6 +92,7 @@ def predict_single_image(
     """Run model on one image and return calibrated prediction with abstention decision.
 
     Accepts a file path, string path, raw bytes, BytesIO buffer, or PIL Image.
+    Supports both NumPy/ONNX-only inference and PyTorch tensor inference.
     """
     from PIL import Image
 
@@ -101,24 +105,41 @@ def predict_single_image(
     else:
         image = features.load_image(source)
 
-    image_tensor = transform(image).unsqueeze(0).to(device)
+    transformed = transform(image)
+    raw_logits_list: list[float] | None = None
 
-    with torch.no_grad():
-        raw_logits = model(image_tensor)
-        # Apply temperature scaling before softmax
+    if isinstance(transformed, np.ndarray):
+        batch = np.expand_dims(transformed.astype(np.float32), axis=0)
+        raw_logits = np.asarray(model(batch), dtype=np.float32)
         scaled_logits = raw_logits / max(temperature, 1e-6)
-        probs = torch.softmax(scaled_logits, dim=1)
+        probs = _softmax_numpy(scaled_logits)[0]
+        k = min(3, probs.shape[0])
+        topk_indices = np.argsort(probs)[::-1][:k].tolist()
+        topk_probs = [float(probs[idx]) for idx in topk_indices]
+        if return_logits:
+            raw_logits_list = raw_logits[0].tolist()
+    else:
+        import torch
 
-        k = min(3, probs.size(1))
-        topk_probs, topk_indices = torch.topk(probs, k=k, dim=1)
+        image_tensor = transformed.unsqueeze(0).to(device)
+        with torch.no_grad():
+            raw_logits = model(image_tensor)
+            # Apply temperature scaling before softmax
+            scaled_logits = raw_logits / max(temperature, 1e-6)
+            probs = torch.softmax(scaled_logits, dim=1)
 
-        topk_probs = topk_probs[0].cpu().tolist()
-        topk_indices = topk_indices[0].cpu().tolist()
+            k = min(3, probs.size(1))
+            topk_probs_t, topk_indices_t = torch.topk(probs, k=k, dim=1)
+
+            topk_probs = topk_probs_t[0].cpu().tolist()
+            topk_indices = topk_indices_t[0].cpu().tolist()
+            if return_logits:
+                raw_logits_list = raw_logits[0].cpu().tolist()
 
     predicted_idx = topk_indices[0]
     predicted_breed = index_to_breed[predicted_idx]
     confidence = topk_probs[0]
-    species = breed_to_species.get(predicted_breed, "unknown")
+    species = (breed_to_species or {}).get(predicted_breed, "unknown")
 
     top_3 = [
         {"breed": index_to_breed[idx], "confidence": round(prob, 4)}
@@ -135,8 +156,8 @@ def predict_single_image(
         "decision": decision,
         "model_version": config.MODEL_VERSION,
     }
-    if return_logits:
-        result["logits"] = raw_logits[0].cpu().tolist()
+    if return_logits and raw_logits_list is not None:
+        result["logits"] = raw_logits_list
 
     return result
 
@@ -179,6 +200,9 @@ def main() -> None:
         help="Override abstention threshold.",
     )
     args = parser.parse_args()
+
+    from pet_breed_classification.models.architecture import build_model, get_device
+    from pet_breed_classification.models.checkpoint import load_checkpoint
 
     checkpoint_dir = args.checkpoint_dir or default_checkpoint_dir()
     backbone_name = args.backbone

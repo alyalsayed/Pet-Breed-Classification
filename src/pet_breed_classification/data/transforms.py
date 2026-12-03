@@ -14,19 +14,44 @@ never mixed into it.
 
 import io
 from pathlib import Path
+from typing import Any
 
+import numpy as np
 from PIL import Image
-from torchvision import transforms
 
 from pet_breed_classification import config
 
 
-def get_eval_transform() -> transforms.Compose:
+def preprocess_image_numpy(img: Image.Image) -> np.ndarray:
+    """Pure PIL + NumPy preprocessing matching ``get_eval_transform()``."""
+    w, h = img.size
+    short, long = (w, h) if w <= h else (h, w)
+    new_short = config.RESIZE_SIZE
+    new_long = int(new_short * long / short)
+    new_w, new_h = (new_short, new_long) if w <= h else (new_long, new_short)
+    if (w, h) != (new_w, new_h):
+        img = img.resize((new_w, new_h), Image.Resampling.BILINEAR)
+
+    cw, ch = img.size
+    left = int(round((cw - config.IMAGE_SIZE) / 2.0))
+    top = int(round((ch - config.IMAGE_SIZE) / 2.0))
+    img = img.crop((left, top, left + config.IMAGE_SIZE, top + config.IMAGE_SIZE))
+
+    arr = np.asarray(img, dtype=np.float32) / np.float32(255.0)
+    mean = np.array(config.IMAGENET_MEAN, dtype=np.float32)
+    std = np.array(config.IMAGENET_STD, dtype=np.float32)
+    arr = (arr - mean) / std
+    return np.transpose(arr, (2, 0, 1)).astype(np.float32)
+
+
+def get_eval_transform() -> Any:
     """The single, deterministic preprocessing transform for the model.
 
     Used for training-time evaluation, validation, testing, and — once
     exported alongside the trained weights — for serving. No randomness.
     """
+    from torchvision import transforms
+
     return transforms.Compose(
         [
             transforms.Resize(config.RESIZE_SIZE),
