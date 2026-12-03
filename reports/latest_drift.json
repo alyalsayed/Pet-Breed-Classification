@@ -1,0 +1,59 @@
+{
+  "timestamp": "2026-12-03T03:13:55.258467+00:00",
+  "batch_tag": "downscale_upscale_s2_b1",
+  "num_ref": 669,
+  "num_cur": 60,
+  "decision": {
+    "input_drift_detected": true,
+    "retraining_recommended": true,
+    "mmd_threshold": 0.00989,
+    "auc_threshold": 0.5913
+  },
+  "embedding_drift": {
+    "mmd2": 0.085322,
+    "domain_auc": 0.9978,
+    "threshold": 0.00989,
+    "auc_threshold": 0.5913,
+    "drifted": true,
+    "auc_drifted": true
+  },
+  "pixel_drift": {
+    "max_ks_stat": 0.9985,
+    "corrected_p_threshold": 0.003333,
+    "min_ks": 0.2801,
+    "drifted": true,
+    "features": {
+      "brightness": {
+        "ks_stat": 0.0684,
+        "p_value": 0.942039,
+        "ref_mean": 0.4523,
+        "cur_mean": 0.4524,
+        "drifted": false
+      },
+      "contrast": {
+        "ks_stat": 0.1609,
+        "p_value": 0.102578,
+        "ref_mean": 0.2263,
+        "cur_mean": 0.2146,
+        "drifted": false
+      },
+      "sharpness": {
+        "ks_stat": 0.9985,
+        "p_value": 0.0,
+        "ref_mean": 0.0296,
+        "cur_mean": 0.0002,
+        "drifted": true
+      }
+    }
+  },
+  "confidence_drift": {
+    "ks_stat": 0.4662,
+    "p_value": 0.0,
+    "min_ks": 0.2968,
+    "ref_mean_confidence": 0.9297,
+    "cur_mean_confidence": 0.7474,
+    "ref_abstention_rate": 0.012,
+    "cur_abstention_rate": 0.1,
+    "drifted": true
+  }
+}

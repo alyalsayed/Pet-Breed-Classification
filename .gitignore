@@ -242,3 +242,4 @@ reports/locust_*_stats_history.csv
 tmp/
 temp/
 plan.md
+data/scoring/

@@ -10,6 +10,7 @@ requires-python = ">=3.12"
 
 dependencies = [
     "bentoml>=1.4.40",
+    "evidently>=0.7.23",
     "fastapi>=0.115.0",
     "httpx>=0.27.0",
     "locust>=2.47.0",
@@ -21,7 +22,10 @@ dependencies = [
     "onnxscript>=0.7.2",
     "openvino>=2026.4.1",
     "pillow>=12.3.0",
+    "prometheus-client>=0.26.0",
     "python-multipart>=0.0.9",
+    "scikit-learn>=1.9.1",
+    "scipy>=1.18.1",
     "torch",
     "torchvision",
     "uvicorn>=0.30.0",
@@ -43,6 +47,10 @@ calibrate = "pet_breed_classification.evaluation.calibrate:main"
 quality-gate = "pet_breed_classification.evaluation.quality_gate:main"
 attach-artifacts = "pet_breed_classification.registry.artifacts:main"
 register-model = "pet_breed_classification.registry.register:main"
+batch-score = "pet_breed_classification.monitoring.batch_score:main"
+drift-check = "pet_breed_classification.monitoring.drift:main"
+drift-scorecard = "pet_breed_classification.monitoring.scorecard:main"
+evidently-report = "pet_breed_classification.monitoring.evidently_report:main"
 
 [build-system]
 requires = ["uv_build>=0.12.5,<0.13.0"]

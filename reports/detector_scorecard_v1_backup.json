@@ -1,0 +1,264 @@
+{
+  "sample_per_slice": 100,
+  "mmd_threshold": 0.02,
+  "summary": {
+    "clean_false_alarm_rate_embedding": 0.0,
+    "clean_false_alarm_rate_pixel": 0.0,
+    "clean_false_alarm_rate_confidence": 0.0,
+    "corruption_detection_rate_embedding": 0.3333,
+    "corruption_detection_rate_pixel": 0.9444,
+    "corruption_detection_rate_confidence": 0.4444
+  },
+  "clean_checks": [
+    {
+      "fold": 1,
+      "embedding_drifted": false,
+      "pixel_drifted": false,
+      "confidence_drifted": false,
+      "mmd2": 0.001893,
+      "pixel_max_ks": 0.13
+    },
+    {
+      "fold": 2,
+      "embedding_drifted": false,
+      "pixel_drifted": false,
+      "confidence_drifted": false,
+      "mmd2": 0.002286,
+      "pixel_max_ks": 0.14
+    },
+    {
+      "fold": 3,
+      "embedding_drifted": false,
+      "pixel_drifted": false,
+      "confidence_drifted": false,
+      "mmd2": 0.0,
+      "pixel_max_ks": 0.125
+    },
+    {
+      "fold": 4,
+      "embedding_drifted": false,
+      "pixel_drifted": false,
+      "confidence_drifted": false,
+      "mmd2": 2.6e-05,
+      "pixel_max_ks": 0.11
+    }
+  ],
+  "corruption_slices": [
+    {
+      "corruption": "brightness_down",
+      "severity": 1,
+      "num_images": 100,
+      "embedding_mmd2": 0.00124,
+      "domain_auc": 0.5271,
+      "embedding_drifted": false,
+      "pixel_max_ks": 0.59,
+      "pixel_drifted": true,
+      "confidence_ks": 0.07,
+      "confidence_drifted": false
+    },
+    {
+      "corruption": "brightness_down",
+      "severity": 2,
+      "num_images": 100,
+      "embedding_mmd2": 0.001289,
+      "domain_auc": 0.548,
+      "embedding_drifted": false,
+      "pixel_max_ks": 0.875,
+      "pixel_drifted": true,
+      "confidence_ks": 0.115,
+      "confidence_drifted": false
+    },
+    {
+      "corruption": "brightness_down",
+      "severity": 3,
+      "num_images": 100,
+      "embedding_mmd2": 0.0,
+      "domain_auc": 0.5979,
+      "embedding_drifted": false,
+      "pixel_max_ks": 1.0,
+      "pixel_drifted": true,
+      "confidence_ks": 0.09,
+      "confidence_drifted": false
+    },
+    {
+      "corruption": "brightness_up",
+      "severity": 1,
+      "num_images": 100,
+      "embedding_mmd2": 0.0,
+      "domain_auc": 0.5767,
+      "embedding_drifted": false,
+      "pixel_max_ks": 0.47,
+      "pixel_drifted": true,
+      "confidence_ks": 0.07,
+      "confidence_drifted": false
+    },
+    {
+      "corruption": "brightness_up",
+      "severity": 2,
+      "num_images": 100,
+      "embedding_mmd2": 0.000714,
+      "domain_auc": 0.6561,
+      "embedding_drifted": false,
+      "pixel_max_ks": 0.635,
+      "pixel_drifted": true,
+      "confidence_ks": 0.085,
+      "confidence_drifted": false
+    },
+    {
+      "corruption": "brightness_up",
+      "severity": 3,
+      "num_images": 100,
+      "embedding_mmd2": 0.00401,
+      "domain_auc": 0.6825,
+      "embedding_drifted": false,
+      "pixel_max_ks": 0.73,
+      "pixel_drifted": true,
+      "confidence_ks": 0.155,
+      "confidence_drifted": false
+    },
+    {
+      "corruption": "downscale_upscale",
+      "severity": 1,
+      "num_images": 100,
+      "embedding_mmd2": 0.035232,
+      "domain_auc": 0.9735,
+      "embedding_drifted": true,
+      "pixel_max_ks": 0.975,
+      "pixel_drifted": true,
+      "confidence_ks": 0.225,
+      "confidence_drifted": true
+    },
+    {
+      "corruption": "downscale_upscale",
+      "severity": 2,
+      "num_images": 100,
+      "embedding_mmd2": 0.095765,
+      "domain_auc": 0.9928,
+      "embedding_drifted": true,
+      "pixel_max_ks": 0.995,
+      "pixel_drifted": true,
+      "confidence_ks": 0.42,
+      "confidence_drifted": true
+    },
+    {
+      "corruption": "downscale_upscale",
+      "severity": 3,
+      "num_images": 100,
+      "embedding_mmd2": 0.155971,
+      "domain_auc": 0.9999,
+      "embedding_drifted": true,
+      "pixel_max_ks": 1.0,
+      "pixel_drifted": true,
+      "confidence_ks": 0.635,
+      "confidence_drifted": true
+    },
+    {
+      "corruption": "gaussian_blur",
+      "severity": 1,
+      "num_images": 100,
+      "embedding_mmd2": 0.005171,
+      "domain_auc": 0.7953,
+      "embedding_drifted": false,
+      "pixel_max_ks": 0.905,
+      "pixel_drifted": true,
+      "confidence_ks": 0.075,
+      "confidence_drifted": false
+    },
+    {
+      "corruption": "gaussian_blur",
+      "severity": 2,
+      "num_images": 100,
+      "embedding_mmd2": 0.013561,
+      "domain_auc": 0.9046,
+      "embedding_drifted": false,
+      "pixel_max_ks": 1.0,
+      "pixel_drifted": true,
+      "confidence_ks": 0.315,
+      "confidence_drifted": true
+    },
+    {
+      "corruption": "gaussian_blur",
+      "severity": 3,
+      "num_images": 100,
+      "embedding_mmd2": 0.048861,
+      "domain_auc": 0.9933,
+      "embedding_drifted": true,
+      "pixel_max_ks": 1.0,
+      "pixel_drifted": true,
+      "confidence_ks": 0.405,
+      "confidence_drifted": true
+    },
+    {
+      "corruption": "jpeg_compression",
+      "severity": 1,
+      "num_images": 100,
+      "embedding_mmd2": 0.015318,
+      "domain_auc": 0.9086,
+      "embedding_drifted": false,
+      "pixel_max_ks": 0.275,
+      "pixel_drifted": true,
+      "confidence_ks": 0.095,
+      "confidence_drifted": false
+    },
+    {
+      "corruption": "jpeg_compression",
+      "severity": 2,
+      "num_images": 100,
+      "embedding_mmd2": 0.011969,
+      "domain_auc": 0.9307,
+      "embedding_drifted": false,
+      "pixel_max_ks": 0.12,
+      "pixel_drifted": false,
+      "confidence_ks": 0.15,
+      "confidence_drifted": false
+    },
+    {
+      "corruption": "jpeg_compression",
+      "severity": 3,
+      "num_images": 100,
+      "embedding_mmd2": 0.019382,
+      "domain_auc": 0.9352,
+      "embedding_drifted": false,
+      "pixel_max_ks": 0.23,
+      "pixel_drifted": true,
+      "confidence_ks": 0.145,
+      "confidence_drifted": false
+    },
+    {
+      "corruption": "motion_blur",
+      "severity": 1,
+      "num_images": 100,
+      "embedding_mmd2": 0.005114,
+      "domain_auc": 0.7666,
+      "embedding_drifted": false,
+      "pixel_max_ks": 0.58,
+      "pixel_drifted": true,
+      "confidence_ks": 0.245,
+      "confidence_drifted": true
+    },
+    {
+      "corruption": "motion_blur",
+      "severity": 2,
+      "num_images": 100,
+      "embedding_mmd2": 0.021442,
+      "domain_auc": 0.97,
+      "embedding_drifted": true,
+      "pixel_max_ks": 0.79,
+      "pixel_drifted": true,
+      "confidence_ks": 0.315,
+      "confidence_drifted": true
+    },
+    {
+      "corruption": "motion_blur",
+      "severity": 3,
+      "num_images": 100,
+      "embedding_mmd2": 0.049226,
+      "domain_auc": 0.999,
+      "embedding_drifted": true,
+      "pixel_max_ks": 0.86,
+      "pixel_drifted": true,
+      "confidence_ks": 0.47,
+      "confidence_drifted": true
+    }
+  ]
+}
