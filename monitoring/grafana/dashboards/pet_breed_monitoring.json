@@ -1,0 +1,63 @@
+{
+  "title": "Pet Breed Classification — Serving & Drift Monitoring",
+  "uid": "pet-breed-monitoring",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "API Latency p95 (/predict)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "histogram_quantile(0.95, sum(rate(pet_breed_request_latency_seconds_bucket{endpoint=\"/predict\"}[5m])) by (le, model_version))",
+          "legendFormat": "p95 {{model_version}}"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" } }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Abstention (Uncertain) Rate",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 0 },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "pet_breed_abstention_rate",
+          "legendFormat": "abstention {{model_version}}"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 } }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Batch Drift Scores (MMD^2 & Max KS)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 0 },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "pet_breed_embedding_mmd2",
+          "legendFormat": "embedding MMD^2"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "pet_breed_pixel_max_ks",
+          "legendFormat": "pixel max KS"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "pet_breed_confidence_ks",
+          "legendFormat": "confidence KS"
+        }
+      ]
+    }
+  ]
+}

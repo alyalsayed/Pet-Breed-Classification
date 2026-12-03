@@ -1,0 +1,203 @@
+{
+  "canary_status_counts": {
+    "200": 100
+  },
+  "canary_served_by_counts": {
+    "172.18.0.3:8000": 95,
+    "172.18.0.5:8000": 5
+  },
+  "prometheus_targets": [
+    {
+      "instance": "api:8000",
+      "health": "up",
+      "lastError": ""
+    },
+    {
+      "instance": "api-canary:8000",
+      "health": "up",
+      "lastError": ""
+    }
+  ],
+  "prometheus_queries": {
+    "latency_p95": [
+      {
+        "metric": {
+          "model_version": "v1"
+        },
+        "value": [
+          1796265749.315,
+          "2.016430458343139"
+        ]
+      }
+    ],
+    "abstention_rate": [
+      {
+        "metric": {
+          "__name__": "pet_breed_abstention_rate",
+          "instance": "api:8000",
+          "job": "pet_breed_api",
+          "model_version": "v1"
+        },
+        "value": [
+          1796265750.104,
+          "1"
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "pet_breed_abstention_rate",
+          "instance": "api-canary:8000",
+          "job": "pet_breed_api",
+          "model_version": "v1"
+        },
+        "value": [
+          1796265750.104,
+          "1"
+        ]
+      }
+    ],
+    "embedding_mmd2": [
+      {
+        "metric": {
+          "__name__": "pet_breed_embedding_mmd2",
+          "instance": "api:8000",
+          "job": "pet_breed_api"
+        },
+        "value": [
+          1796265750.118,
+          "0"
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "pet_breed_embedding_mmd2",
+          "instance": "api-canary:8000",
+          "job": "pet_breed_api"
+        },
+        "value": [
+          1796265750.118,
+          "0"
+        ]
+      }
+    ],
+    "pixel_max_ks": [
+      {
+        "metric": {
+          "__name__": "pet_breed_pixel_max_ks",
+          "instance": "api:8000",
+          "job": "pet_breed_api"
+        },
+        "value": [
+          1796265750.129,
+          "0"
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "pet_breed_pixel_max_ks",
+          "instance": "api-canary:8000",
+          "job": "pet_breed_api"
+        },
+        "value": [
+          1796265750.129,
+          "0"
+        ]
+      }
+    ],
+    "confidence_ks": [
+      {
+        "metric": {
+          "__name__": "pet_breed_confidence_ks",
+          "instance": "api:8000",
+          "job": "pet_breed_api"
+        },
+        "value": [
+          1796265750.132,
+          "0"
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "pet_breed_confidence_ks",
+          "instance": "api-canary:8000",
+          "job": "pet_breed_api"
+        },
+        "value": [
+          1796265750.132,
+          "0"
+        ]
+      }
+    ],
+    "requests_total": [
+      {
+        "metric": {
+          "__name__": "pet_breed_requests_total",
+          "endpoint": "/health",
+          "instance": "api:8000",
+          "job": "pet_breed_api",
+          "model_version": "v1",
+          "status": "200"
+        },
+        "value": [
+          1796265750.139,
+          "23"
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "pet_breed_requests_total",
+          "endpoint": "/health",
+          "instance": "api-canary:8000",
+          "job": "pet_breed_api",
+          "model_version": "v1",
+          "status": "200"
+        },
+        "value": [
+          1796265750.139,
+          "10"
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "pet_breed_requests_total",
+          "endpoint": "/predict",
+          "instance": "api:8000",
+          "job": "pet_breed_api",
+          "model_version": "v1",
+          "status": "200"
+        },
+        "value": [
+          1796265750.139,
+          "95"
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "pet_breed_requests_total",
+          "endpoint": "/predict",
+          "instance": "api-canary:8000",
+          "job": "pet_breed_api",
+          "model_version": "v1",
+          "status": "200"
+        },
+        "value": [
+          1796265750.139,
+          "5"
+        ]
+      }
+    ]
+  },
+  "grafana_health": {
+    "database": "ok",
+    "version": "11.3.0",
+    "commit": "d9455ff7db73b694db7d412e49a68bec767f2b5a"
+  },
+  "grafana_dashboard_panels": 3,
+  "grafana_ds_query_frames": {
+    "A": 1,
+    "B": 2,
+    "C": 2
+  },
+  "real_test_100_abstention_rate": 0.03,
+  "abstention_note": "During the live container smoke test, pet_breed_abstention_rate=1.0 because all 100 requests used a synthetic solid-color (120, 90, 60) JPEG; on 100 real Oxford-IIIT Pet test images, the calibrated abstention rate is 0.0300."
+}

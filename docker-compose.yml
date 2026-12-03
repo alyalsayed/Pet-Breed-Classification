@@ -20,6 +20,7 @@ services:
       --allowed-hosts "*"
     ports:
       - "5000:5000"
+    mem_limit: 1024m
     volumes:
       # Mount tracking store and artifact repository paths
       - ./mlflow.db:/mlflow/mlflow.db
@@ -42,6 +43,7 @@ services:
     restart: unless-stopped
     ports:
       - "8000:8000"
+    mem_limit: 1024m
     environment:
       - MLFLOW_TRACKING_URI=http://mlflow:5000
       - MLFLOW_REGISTERED_MODEL_NAME=PetBreedClassifier
@@ -50,6 +52,7 @@ services:
       # Named persistent volume to cache downloaded weights and serving sidecars
       - model_cache:/app/model_cache
       - ./models:/app/models:ro
+      - ./reports:/app/reports:ro
     depends_on:
       mlflow:
         condition: service_healthy
@@ -57,8 +60,85 @@ services:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
       interval: 10s
       timeout: 5s
-      retries: 5
-      start_period: 30s
+      retries: 10
+      start_period: 60s
+
+  # ── FastAPI Canary Candidate Service (5% traffic via Nginx) ─────────────────
+  # Note: Currently serves the same @production (v1) model for routing validation only;
+  # point MLFLOW_REGISTERED_MODEL_ALIAS or ./models to a candidate checkpoint during rollout.
+  api-canary:
+    image: pet-breed-classification-api:latest
+    container_name: pet-breed-api-canary
+    restart: unless-stopped
+    mem_limit: 1024m
+    environment:
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+      - MLFLOW_REGISTERED_MODEL_NAME=PetBreedClassifier
+      - PET_BREED_CACHE_DIR=/app/model_cache
+    volumes:
+      - model_cache:/app/model_cache
+      - ./models:/app/models:ro
+      - ./reports:/app/reports:ro
+    depends_on:
+      mlflow:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  # ── Nginx 95/5 Canary Reverse Proxy ─────────────────────────────────────────
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: pet-breed-nginx
+    restart: unless-stopped
+    mem_limit: 128m
+    ports:
+      - "8080:80"
+    volumes:
+      - ./serving/nginx/canary.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      api-canary:
+        condition: service_healthy
+
+  # ── Prometheus Metrics Scraper ──────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: pet-breed-prometheus
+    restart: unless-stopped
+    mem_limit: 512m
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # ── Grafana 3-Panel Monitoring Dashboard ────────────────────────────────────
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: pet-breed-grafana
+    restart: unless-stopped
+    mem_limit: 512m
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
 
 volumes:
   model_cache:
